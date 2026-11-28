@@ -1,0 +1,16 @@
+po_number,vendor_id,po_date,department,description,currency,tax_rate_pct,subtotal,tax_amount,total,status
+PO-2026-0101,V001,2026-11-03,Admin,"Office consumables, Nov 2026",INR,18,85000.00,15300.00,100300.00,OPEN
+PO-2026-0102,V002,2026-09-01,Supply Chain,"Dedicated truck, Delhi-Gurugram-Jaipur lane, Sep-Nov 2026",INR,18,360000.00,64800.00,424800.00,OPEN
+PO-2026-0103,V003,2026-10-01,IT,IT infrastructure support FY26-27,INR,18,320000.00,57600.00,377600.00,OPEN
+PO-2026-0104,V004,2026-11-05,Warehouse,"Packaging material, Nov 2026",INR,18,161500.00,29070.00,190570.00,OPEN
+PO-2026-0105,V005,2026-11-01,Admin,"Housekeeping and pest control, Nov 2026",INR,18,228000.00,41040.00,269040.00,OPEN
+PO-2026-0106,V006,2026-10-20,Marketing,Diwali campaign print collateral (two print runs),INR,18,195000.00,35100.00,230100.00,OPEN
+PO-2026-0107,V007,2026-11-01,Admin,"Pantry supplies, Nov 2026",INR,5,42000.00,2100.00,44100.00,CLOSED
+PO-2026-0108,V008,2026-10-28,Admin,"LED panel lighting retrofit, Okhla office",INR,18,162000.00,29160.00,191160.00,OPEN
+PO-2026-0109,V010,2026-11-10,Admin,Ergonomic chairs for new floor,INR,18,222500.00,40050.00,262550.00,OPEN
+PO-2026-0110,V009,2026-11-01,Admin,"Security guard services, Nov 2026",INR,18,145000.00,26100.00,171100.00,OPEN
+PO-2026-0111,V001,2026-11-06,IT,Desk accessories for new joiners,INR,18,91500.00,16470.00,107970.00,OPEN
+PO-2026-0112,V007,2026-11-25,Admin,"Pantry supplies, Dec 2026",INR,5,42000.00,2100.00,44100.00,OPEN
+PO-2026-0113,V008,2026-11-12,Admin,DG set wiring and panel upgrade,INR,18,88000.00,15840.00,103840.00,OPEN
+PO-2026-0114,V003,2026-08-12,IT,Laptops for engineering team,INR,18,620000.00,111600.00,731600.00,CLOSED
+PO-2026-0115,V004,2026-10-15,Warehouse,Stretch film for pallets,INR,18,76000.00,13680.00,89680.00,OPEN
