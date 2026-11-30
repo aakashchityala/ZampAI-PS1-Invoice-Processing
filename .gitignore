@@ -230,3 +230,4 @@ node_modules/
 *.db
 .cache/
 .DS_Store
+day4_run.txt

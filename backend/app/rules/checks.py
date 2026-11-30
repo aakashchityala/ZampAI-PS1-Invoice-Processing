@@ -118,7 +118,9 @@ def validate(doc, buyer, page_text=None, today=None):
     # ---- tax type must follow the place of supply (credit notes mirror the invoice they reverse)
     if not is_cn and doc.tax_lines and doc.vendor_gstin and len(doc.vendor_gstin) >= 2:
         heads = {t.tax_type for t in doc.tax_lines}
-        intra = doc.vendor_gstin[:2] == buyer["state_code"]
+        # Place of supply follows the buyer printed on the invoice; fall back to ours if none is printed.
+        buyer_state = doc.buyer_gstin[:2] if doc.buyer_gstin and len(doc.buyer_gstin) >= 2 else buyer["state_code"]
+        intra = doc.vendor_gstin[:2] == buyer_state
         expected = {"CGST", "SGST"} if intra else {"IGST"}
         if heads != expected:
             st.add("WRONG_TAX_TYPE", f"{'Intra' if intra else 'Inter'}-state supply should carry "

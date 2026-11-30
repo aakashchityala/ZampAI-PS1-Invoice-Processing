@@ -195,3 +195,13 @@ def test_impersonation_with_known_name_but_new_gstin(env):
     store, _ = env
     d = doc_of("headline/01_happy_path_greenleaf.pdf").model_copy(update={"vendor_gstin": "07ABBFG9999C1ZQ"})
     assert [f.code for f in check_vendor(d, store).findings] == ["VENDOR_GSTIN_MISMATCH"]
+
+
+def test_tax_type_follows_the_buyer_printed_on_the_invoice(env):
+    """Seen live: a Gujarat-to-Gujarat invoice billed to another company. CGST+SGST is right for that
+    supply; the only problem is the wrong buyer."""
+    store, _ = env
+    d = doc_of("headline/01_happy_path_greenleaf.pdf").model_copy(
+        update={"vendor_gstin": "24AAPCS8669H1ZM", "buyer_gstin": "24AAKFD8817A1ZO"})
+    codes = [f.code for f in validate(d, store.buyer()).findings]
+    assert "WRONG_BUYER" in codes and "WRONG_TAX_TYPE" not in codes

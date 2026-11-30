@@ -41,7 +41,7 @@ def _timed(fn, *a, **k):
 
 
 def process_file(path, store=None, provider=None, settings=None, use_cache=True, source_name=None, on_event=None,
-                 file_name=None):
+                 file_name=None, run_id=None):
     store = store or Store()
     settings = settings or get_settings()
     path = Path(path)
@@ -53,12 +53,13 @@ def process_file(path, store=None, provider=None, settings=None, use_cache=True,
     if prior:                                   # idempotency: same file never processed (or paid) twice
         run = json.loads(prior["result_json"])
         run["replayed"] = True
+        run["requested_run_id"] = run_id
         emit({"type": "replayed", "run_id": run["run_id"], "message": "This exact file was already processed; "
                                                                       "showing the earlier result"})
         return run
 
-    run = {"run_id": uuid.uuid4().hex[:10], "file_name": file_name or path.name, "sha256": pdf.sha256,
-           "started_at": _now(), "status": "running", "mode": pdf.mode, "file_stages": [], "documents": []}
+    run = {"run_id": run_id or uuid.uuid4().hex[:10], "file_name": file_name or path.name, "sha256": pdf.sha256,
+           "started_at": _now(), "status": "running", "source_name": source_name, "mode": pdf.mode, "file_stages": [], "documents": []}
     emit({"type": "run_started", "run_id": run["run_id"], "file_name": run["file_name"], "mode": pdf.mode})
 
     def file_stage(st):

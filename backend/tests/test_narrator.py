@@ -115,3 +115,33 @@ def test_writer_down_means_template(tmp_path):
     facts = {"template_explanation": "T", "template_next_action": "N", "needs_vendor_email": False}
     out = narrate(facts, provider=Down(), settings=s)
     assert out["source"] == "template" and out["explanation"] == "T" and "unavailable" in out["note"]
+
+
+def _facts(**k):
+    base = {"decision": "NEEDS_REVIEW", "needs_vendor_email": True, "invoice_number": "ISS/2026/1108",
+            "total": "₹3,83,264.00", "vendor": "Indus Security Services Pvt Ltd",
+            "buyer": "Northwind Retail Private Limited", "findings": [{"message": "₹3,77,600.00 remaining"}]}
+    return base | k
+
+
+def _out(expl="ISS/2026/1108 is held for review.", body="Please confirm. Regards, Accounts Payable"):
+    return {"explanation": expl, "next_action": "Wait.", "vendor_email": {"subject": "Invoice", "body": body}}
+
+
+def test_difference_of_two_fact_amounts_is_allowed():           # seen live: "over by Rs 5,664"
+    assert check(_out("ISS/2026/1108 is held for review. It is ₹5,664.00 over."), _facts()) == []
+
+
+def test_unrelated_new_amount_is_still_rejected():
+    assert any("numbers" in p for p in check(_out("ISS/2026/1108 is held for review. It is ₹7,000.00 over."),
+                                                 _facts()))
+
+
+def test_vendor_name_and_sign_off_are_not_internal_words():     # seen live: "Indus Security Services"
+    body = "Dear Indus Security Services Pvt Ltd team, please send renewed KYC. Regards, Accounts Payable, " \
+           "Northwind Retail Private Limited"
+    assert check(_out(body=body), _facts()) == []
+
+
+def test_email_asking_about_bank_details_is_rejected():
+    assert any("internal" in p for p in check(_out(body="Please confirm your new bank account."), _facts()))

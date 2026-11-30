@@ -1,0 +1,302 @@
+"""HTTP API for the run view and the dashboard.
+
+    POST /api/runs                 upload a PDF (or {"sample": "headline/01_..."}) -> {"run_id"}
+    GET  /api/runs/{id}/events     Server-Sent Events: every stage as it finishes, then run_finished
+    GET  /api/runs                 history       GET /api/runs/{id}       one run, every stage
+    GET  /api/runs/{id}/pdf        the original file
+    GET  /api/documents            every invoice on file, for the dashboard
+    GET  /api/stats  /api/pos  /api/samples  /api/health
+    POST /api/documents/{invoice_id}/review   a person approves or rejects a held invoice
+    POST /api/runs/{id}/documents/{i}/email-sent
+    POST /api/reset                restore the demo state
+
+Runs are processed one at a time, in arrival order, because each invoice can change PO balances
+that the next one is checked against (split billing, credit notes).
+"""
+import asyncio
+import csv
+import json
+import os
+import shutil
+import threading
+import time
+import uuid
+from pathlib import Path
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import BaseModel
+
+from .config import REPO_ROOT, get_settings
+from .db import Store
+from .extraction.pdf_reader import read_pdf
+from .extraction.providers import make_provider
+from .pipeline import process_file
+
+SETTINGS = get_settings()
+UPLOADS = Path(os.getenv("UPLOAD_DIR", REPO_ROOT / ".data" / "uploads"))
+STAGE_DELAY_MS = int(os.getenv("DEMO_STAGE_DELAY_MS", "350"))   # stream pacing so cached runs are watchable
+MAX_UPLOAD_MB = 15
+EXPECTED = {(r["file"], int(r["doc_index"])): r for r in csv.DictReader(open(SETTINGS.test_invoices_dir /
+                                                                                "expected_outcomes.csv"))}
+
+store = Store()
+lock = threading.Lock()            # one pipeline run at a time; also guards the shared SQLite connection
+jobs = {}                          # run_id -> Job (in memory; finished runs are also in the database)
+
+app = FastAPI(title="Invoice Processing Agent", version="1.0")
+app.add_middleware(CORSMiddleware, allow_origins=os.getenv("CORS_ORIGINS", "*").split(","), allow_methods=["*"],
+                   allow_headers=["*"])
+
+
+class Job:
+    def __init__(self, run_id, file_name):
+        self.run_id, self.file_name = run_id, file_name
+        self.events, self.done, self.result = [], False, None
+        self.created = time.time()
+
+    def emit(self, e):
+        self.events.append(dict(e, t=round(time.time() - self.created, 3)))
+
+
+def _provider(source_name):
+    if SETTINGS.llm_provider == "replay" and source_name is None:
+        raise HTTPException(400, "Replay mode only knows the test invoices; pick a sample or set LLM_PROVIDER")
+    return None if SETTINGS.llm_provider != "replay" else make_provider(SETTINGS, "replay")
+
+
+def _worker(job, path, source_name):
+    try:
+        with lock:
+            job.result = process_file(path, store=store, settings=SETTINGS, source_name=source_name,
+                                      provider=_provider(source_name), on_event=job.emit, file_name=job.file_name,
+                                      run_id=job.run_id)
+        if job.result.get("replayed"):
+            job.emit({"type": "run_finished", "run_id": job.result["run_id"], "replayed": True})
+    except Exception as e:                                          # noqa: BLE001 - shown in the run view
+        job.emit({"type": "error", "message": f"{type(e).__name__}: {e}"})
+    finally:
+        job.done = True
+
+
+def _start(path, file_name, source_name):
+    run_id = uuid.uuid4().hex[:10]
+    job = Job(run_id, file_name)
+    jobs[run_id] = job
+    threading.Thread(target=_worker, args=(job, path, source_name), daemon=True).start()
+    return {"run_id": run_id, "file_name": file_name}
+
+
+def _load_run(run_id):
+    with lock:
+        r = store.run(run_id)
+    if not r:
+        raise HTTPException(404, "run not found")
+    run = json.loads(r["result_json"])
+    for d in run["documents"]:
+        exp = EXPECTED.get((run.get("source_name") or "", d["doc_index"]))
+        d["expected"] = exp["expected_decision"] if exp else None
+    return run
+
+
+# ----------------------------------------------------------------------------------------- runs
+
+@app.post("/api/runs")
+async def create_run(file: UploadFile | None = File(None), sample: str | None = Form(None)):
+    if sample:
+        path = (SETTINGS.test_invoices_dir / sample).resolve()
+        if SETTINGS.test_invoices_dir.resolve() not in path.parents or not path.is_file():
+            raise HTTPException(404, "unknown sample")
+        return _start(path, path.name, sample)
+    if file is None:
+        raise HTTPException(400, "send a PDF file or a sample name")
+    data = await file.read()
+    if len(data) > MAX_UPLOAD_MB * 1024 * 1024:
+        raise HTTPException(413, f"file is larger than {MAX_UPLOAD_MB} MB")
+    if not data.startswith(b"%PDF"):
+        raise HTTPException(415, "only PDF files are accepted")
+    UPLOADS.mkdir(parents=True, exist_ok=True)
+    tmp = UPLOADS / f"incoming-{uuid.uuid4().hex}.pdf"
+    tmp.write_bytes(data)
+    try:
+        sha = read_pdf(tmp).sha256
+    except Exception as e:                                          # noqa: BLE001
+        tmp.unlink(missing_ok=True)
+        raise HTTPException(422, f"could not open the PDF: {e}") from e
+    path = UPLOADS / f"{sha}.pdf"
+    shutil.move(tmp, path)
+    name = Path(file.filename or "upload.pdf").name
+    # An upload that is byte-identical to a test invoice can use the answer key in replay mode.
+    source = next((str(p.relative_to(SETTINGS.test_invoices_dir)) for p in SETTINGS.test_invoices_dir.rglob("*.pdf")
+                   if p.stat().st_size == len(data) and p.read_bytes() == data), None)
+    return _start(path, name, source)
+
+
+@app.get("/api/runs/{run_id}/events")
+async def run_events(run_id: str):
+    job = jobs.get(run_id)
+    if job is None:
+        raise HTTPException(404, "no live run with this id (it may have finished before a restart)")
+
+    async def stream():
+        sent = 0
+        last = time.time()
+        while True:
+            while sent < len(job.events):
+                if job.events[sent].get("type") == "stage" and STAGE_DELAY_MS:
+                    await asyncio.sleep(STAGE_DELAY_MS / 1000)     # viewer pacing only; recorded timings are real
+                yield f"data: {json.dumps(job.events[sent], default=str, ensure_ascii=False)}\n\n"
+                sent += 1
+                last = time.time()
+            if job.done and sent >= len(job.events):
+                yield "event: end\ndata: {}\n\n"
+                return
+            if time.time() - last > 15:
+                yield ": keep-alive\n\n"
+                last = time.time()
+            await asyncio.sleep(0.1)
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.get("/api/runs")
+def list_runs():
+    with lock:
+        rows = store.runs()
+    return [{k: r[k] for k in ("run_id", "file_name", "started_at", "finished_at", "status", "mode", "provider",
+                               "model", "seconds")} | {"summary": json.loads(r["summary"] or "{}")} for r in rows]
+
+
+@app.get("/api/runs/{run_id}")
+def get_run(run_id: str):
+    job = jobs.get(run_id)
+    if job and job.result and job.result.get("replayed"):
+        run_id = job.result["run_id"]
+    return _load_run(run_id)
+
+
+@app.get("/api/runs/{run_id}/pdf")
+def run_pdf(run_id: str):
+    run = _load_run(run_id)
+    up = UPLOADS / f"{run['sha256']}.pdf"
+    if up.exists():
+        return FileResponse(up, media_type="application/pdf")
+    for p in SETTINGS.test_invoices_dir.rglob("*.pdf"):
+        if p.name == run["file_name"] and read_pdf(p).sha256 == run["sha256"]:
+            return FileResponse(p, media_type="application/pdf")
+    raise HTTPException(404, "original file not kept")
+
+
+# ----------------------------------------------------------------------------------------- dashboard
+
+@app.get("/api/documents")
+def documents():
+    with lock:
+        return store.documents()
+
+
+@app.get("/api/stats")
+def stats():
+    with lock:
+        docs = [d for d in store.documents() if d["source"] == "pipeline"]
+        runs = store.runs()
+    by = {}
+    for d in docs:
+        by[d["status"]] = by.get(d["status"], 0) + 1
+    auto = sum(1 for d in docs if d["status"] in ("APPROVED", "CREDIT_APPLIED", "REJECTED") and not d["review_action"])
+    approved_value = sum(d["total"] or 0 for d in docs if d["status"] == "APPROVED" and d["document_type"] == "invoice")
+    held_value = sum(d["total"] or 0 for d in docs if d["status"] in ("NEEDS_REVIEW",))
+    secs = [r["seconds"] for r in runs if r["seconds"] is not None]
+    return {"documents": len(docs), "runs": len(runs), "by_status": by,
+            "straight_through_pct": round(auto / len(docs) * 100, 1) if docs else None,
+            "approved_value": round(approved_value, 2), "held_value": round(held_value, 2),
+            "median_seconds": sorted(secs)[len(secs) // 2] if secs else None,
+            "security_holds": sum(1 for r in runs if json.loads(r["summary"] or "{}").get("security_hold"))}
+
+
+@app.get("/api/pos")
+def pos():
+    with lock:
+        return store.all_pos()
+
+
+@app.get("/api/samples")
+def samples():
+    out = []
+    for (f, i), r in EXPECTED.items():
+        if i == 1:
+            out.append({"file": f, "group": f.split("/")[0], "name": Path(f).stem,
+                        "expected": ";".join(EXPECTED[(f, j)]["expected_decision"] for j in (1, 2, 3)
+                                             if (f, j) in EXPECTED),
+                        "scenario": r["scenario"], "vendor": r["vendor_name"], "number": r["number"],
+                        "total": float(r["printed_total"] or 0), "scanned": r["is_scanned"] == "yes",
+                        "order": int(r["demo_order"] or 99)})
+    return sorted(out, key=lambda x: (x["group"] != "headline", x["order"], x["file"]))
+
+
+class Review(BaseModel):
+    action: str            # approve | reject
+    note: str = ""
+    reviewer: str = "AP reviewer"
+
+
+@app.post("/api/documents/{invoice_id}/review")
+def review(invoice_id: int, body: Review):
+    if body.action not in ("approve", "reject"):
+        raise HTTPException(400, "action must be approve or reject")
+    if not body.note.strip():
+        raise HTTPException(400, "a reason is required so the decision is auditable")
+    with lock:
+        inv = store.invoice(invoice_id)
+        if not inv:
+            raise HTTPException(404, "invoice not found")
+        if inv["status"] != "NEEDS_REVIEW":
+            raise HTTPException(409, f"only invoices on hold can be reviewed (this one is {inv['status']})")
+        new = "APPROVED" if body.action == "approve" else "REJECTED"
+        with store.tx() as c:
+            store.review(c, invoice_id, body.action, body.note.strip(), body.reviewer, inv["status"])
+            store.set_invoice_status(c, invoice_id, new, f"Reviewed: {body.note.strip()}")
+        return store.invoice(invoice_id)
+
+
+class EmailSent(BaseModel):
+    to_address: str
+    subject: str
+
+
+@app.post("/api/runs/{run_id}/documents/{doc_index}/email-sent")
+def email_sent(run_id: str, doc_index: int, body: EmailSent):
+    with lock:
+        with store.tx() as c:
+            store.mark_email_sent(c, run_id, doc_index, body.to_address, body.subject)
+    return {"ok": True}
+
+
+@app.post("/api/reset")
+def reset():
+    if any(not j.done for j in jobs.values()):
+        raise HTTPException(409, "a run is in progress")
+    with lock:
+        store.reset()
+        jobs.clear()
+    return {"ok": True}
+
+
+@app.get("/api/health")
+def health():
+    s = SETTINGS
+    model = {"anthropic": s.anthropic_model, "gemini": (s.gemini_models or ["?"])[0], "replay": "answer key"}
+    return {"ok": True, "provider": s.llm_provider, "model": model.get(s.llm_provider),
+            "narrator": s.narrator_model if s.ai_explanations else None, "stage_delay_ms": STAGE_DELAY_MS}
+
+
+# Serve the built frontend from the same server when it exists (one URL for the demo).
+_dist = REPO_ROOT / "frontend" / "dist"
+if _dist.exists():
+    from fastapi.staticfiles import StaticFiles
+
+    @app.get("/")
+    def index():
+        return FileResponse(_dist / "index.html")
+    app.mount("/", StaticFiles(directory=_dist, html=True), name="frontend")

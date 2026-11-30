@@ -1,0 +1,23 @@
+# Business rules for invoice decisions. Change a threshold here: no code changes needed.
+
+tolerance:
+  # How far an invoice may exceed what the PO still allows (or a unit price its PO price).
+  approve_up_to_pct: 2.0      # up to this: approve, noted as within tolerance
+  review_up_to_pct: 10.0      # above approve, up to this: hold for review; above this: reject
+
+amounts:
+  rupee_tolerance: 1.00       # rounding allowance when checking totals and tax
+  line_tolerance: 0.50        # rounding allowance for quantity x unit price on a line
+
+duplicates:
+  same_amount_window_days: 7  # same vendor + same amount within this many days = suspected duplicate
+
+matching:
+  line_match_score: 75        # description similarity (0-100) to match an invoice line to a PO line
+  line_match_score_same_price: 50   # lower bar when the unit price is identical
+  vendor_name_score: 90       # name similarity to recognise a vendor whose GSTIN didn't match
+  inferred_po_description_score: 60 # how well lines must fit a candidate PO to infer it
+
+security:
+  hidden_text_max_font_pt: 3.0     # text smaller than this is treated as hidden
+  hidden_text_min_lightness: 0.92  # text this close to white is treated as hidden

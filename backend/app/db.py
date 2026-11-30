@@ -43,6 +43,11 @@ CREATE TABLE IF NOT EXISTS runs (
 CREATE TABLE IF NOT EXISTS run_stages (
   run_id TEXT, doc_index INTEGER, seq INTEGER, stage TEXT, status TEXT, summary TEXT, findings_json TEXT,
   data_json TEXT, ms INTEGER);
+CREATE TABLE IF NOT EXISTS reviews (
+  invoice_id INTEGER, action TEXT, note TEXT, reviewer TEXT, previous_status TEXT, at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS vendor_emails (
+  run_id TEXT, doc_index INTEGER, to_address TEXT, subject TEXT, sent_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (run_id, doc_index));
 CREATE INDEX IF NOT EXISTS ix_inv_vendor ON invoices(vendor_id);
 CREATE INDEX IF NOT EXISTS ix_alloc_po ON allocations(po_number);
 CREATE INDEX IF NOT EXISTS ix_runs_sha ON runs(sha256);
@@ -88,7 +93,7 @@ class Store:
         """Load master data and invoice history from 02_test_data/ (a clean, known demo state)."""
         with self.tx() as c:
             for t in ("buyer", "vendors", "purchase_orders", "po_lines", "invoices", "allocations", "runs",
-                      "run_stages"):
+                      "run_stages", "reviews", "vendor_emails"):
                 c.execute(f"DELETE FROM {t}")
             b = _rows("buyer.csv")[0]
             c.execute("INSERT INTO buyer VALUES (?,?,?,?,?)", (b["gstin"], b["name"], b["address"], b["state"],
@@ -178,6 +183,38 @@ class Store:
     def run(self, run_id):
         r = self.conn.execute("SELECT * FROM runs WHERE run_id=?", (run_id,)).fetchone()
         return dict(r) if r else None
+
+    def documents(self, limit=500):
+        """Every invoice and credit note on file (seeded history and processed), newest first, for the dashboard."""
+        rows = self.conn.execute(
+            "SELECT i.*, v.legal_name AS vendor_name, r.file_name, e.sent_at AS email_sent_at, "
+            "(SELECT action FROM reviews WHERE invoice_id=i.invoice_id ORDER BY rowid DESC LIMIT 1) AS review_action, "
+            "(SELECT note FROM reviews WHERE invoice_id=i.invoice_id ORDER BY rowid DESC LIMIT 1) AS review_note "
+            "FROM invoices i LEFT JOIN vendors v ON v.vendor_id=i.vendor_id LEFT JOIN runs r ON r.run_id=i.run_id "
+            "LEFT JOIN vendor_emails e ON e.run_id=i.run_id AND e.doc_index=i.doc_index "
+            "ORDER BY i.invoice_id DESC LIMIT ?", (limit,))
+        return [dict(r) for r in rows]
+
+    def invoice(self, invoice_id):
+        r = self.conn.execute("SELECT * FROM invoices WHERE invoice_id=?", (invoice_id,)).fetchone()
+        return dict(r) if r else None
+
+    def all_pos(self):
+        nums = [r[0] for r in self.conn.execute("SELECT po_number FROM purchase_orders ORDER BY po_number")]
+        out = []
+        for n in nums:
+            p = self.po(n)
+            p["vendor_name"] = (self.vendor(p["vendor_id"]) or {}).get("legal_name")
+            out.append(p)
+        return out
+
+    def review(self, c, invoice_id, action, note, reviewer, previous_status):
+        c.execute("INSERT INTO reviews (invoice_id, action, note, reviewer, previous_status) VALUES (?,?,?,?,?)",
+                  (invoice_id, action, note, reviewer, previous_status))
+
+    def mark_email_sent(self, c, run_id, doc_index, to_address, subject):
+        c.execute("INSERT OR REPLACE INTO vendor_emails (run_id, doc_index, to_address, subject) VALUES (?,?,?,?)",
+                  (run_id, doc_index, to_address, subject))
 
     # ------------------------------------------------------------------ writes
 
