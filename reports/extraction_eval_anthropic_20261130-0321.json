@@ -1,0 +1,763 @@
+[
+ {
+  "file": "headline/01_happy_path_greenleaf.pdf",
+  "run": 1,
+  "ok": false,
+  "error": "claude-sonnet-5-5: bad_request: Error code: 400 - {'type': 'error', 'error': {'type': 'invalid_request_error', 'message': 'tool_choice: type \"tool\" and \"any\" are not supported for this model.'}, 'request_id': 'req_011ChXxeWqEgj5UJFotwiPkj'}",
+  "model": null,
+  "mode": "text",
+  "seconds": 0.7,
+  "usage": {},
+  "events": [
+   "claude-sonnet-5-5: bad_request: Error code: 400 - {'type': 'error', 'error': {'type': 'invalid_request_error', 'message': 'tool_choice: type \"tool\" and \"any\" are not supported for this model.'}, 'request_id': 'req_011ChXxeWqEgj5UJFotwiPkj'}"
+  ],
+  "cmp": [
+   {
+    "document_type": [
+     false,
+     "invoice",
+     "<missing document>"
+    ],
+    "invoice_number": [
+     false,
+     "GPS-1094",
+     "<missing document>"
+    ],
+    "invoice_date": [
+     false,
+     "2026-11-26",
+     "<missing document>"
+    ],
+    "vendor_gstin": [
+     false,
+     "07ABBFG1187C1ZR",
+     "<missing document>"
+    ],
+    "po_references": [
+     false,
+     [
+      "PO-2026-0112"
+     ],
+     "<missing document>"
+    ],
+    "referenced_invoice": [
+     false,
+     null,
+     "<missing document>"
+    ],
+    "total": [
+     false,
+     44100.0,
+     "<missing document>"
+    ],
+    "buyer_gstin": [
+     false,
+     "07AAICN4821K1Z9",
+     "<missing document>"
+    ],
+    "subtotal": [
+     false,
+     42000.0,
+     "<missing document>"
+    ],
+    "tax_lines": [
+     false,
+     [
+      [
+       "CGST",
+       1050.0
+      ],
+      [
+       "SGST",
+       1050.0
+      ]
+     ],
+     "<missing document>"
+    ],
+    "line_count": [
+     false,
+     2,
+     "<missing document>"
+    ],
+    "line_amounts": [
+     false,
+     [
+      18000.0,
+      24000.0
+     ],
+     "<missing document>"
+    ],
+    "line_qty_price": [
+     false,
+     [
+      [
+       1,
+       18000.0
+      ],
+      [
+       1,
+       24000.0
+      ]
+     ],
+     "<missing document>"
+    ],
+    "bank_account": [
+     false,
+     "39221864015",
+     "<missing document>"
+    ]
+   }
+  ],
+  "traps": {},
+  "got": []
+ },
+ {
+  "file": "headline/02_scanned_evergreen.pdf",
+  "run": 1,
+  "ok": false,
+  "error": "claude-sonnet-5-5: bad_request: Error code: 400 - {'type': 'error', 'error': {'type': 'invalid_request_error', 'message': 'tool_choice: type \"tool\" and \"any\" are not supported for this model.'}, 'request_id': 'req_011ChXxeZtHiaS9CGcNWaG4f'}",
+  "model": null,
+  "mode": "vision",
+  "seconds": 1.0,
+  "usage": {},
+  "events": [
+   "claude-sonnet-5-5: bad_request: Error code: 400 - {'type': 'error', 'error': {'type': 'invalid_request_error', 'message': 'tool_choice: type \"tool\" and \"any\" are not supported for this model.'}, 'request_id': 'req_011ChXxeZtHiaS9CGcNWaG4f'}"
+  ],
+  "cmp": [
+   {
+    "document_type": [
+     false,
+     "invoice",
+     "<missing document>"
+    ],
+    "invoice_number": [
+     false,
+     "EFM/2026-27/0418",
+     "<missing document>"
+    ],
+    "invoice_date": [
+     false,
+     "2026-11-20",
+     "<missing document>"
+    ],
+    "vendor_gstin": [
+     false,
+     "07AABCE6619R1Z3",
+     "<missing document>"
+    ],
+    "po_references": [
+     false,
+     [
+      "PO-2026-0105"
+     ],
+     "<missing document>"
+    ],
+    "referenced_invoice": [
+     false,
+     null,
+     "<missing document>"
+    ],
+    "total": [
+     false,
+     269040.0,
+     "<missing document>"
+    ],
+    "buyer_gstin": [
+     false,
+     "07AAICN4821K1Z9",
+     "<missing document>"
+    ],
+    "subtotal": [
+     false,
+     228000.0,
+     "<missing document>"
+    ],
+    "tax_lines": [
+     false,
+     [
+      [
+       "CGST",
+       20520.0
+      ],
+      [
+       "SGST",
+       20520.0
+      ]
+     ],
+     "<missing document>"
+    ],
+    "line_count": [
+     false,
+     2,
+     "<missing document>"
+    ],
+    "line_amounts": [
+     false,
+     [
+      210000.0,
+      18000.0
+     ],
+     "<missing document>"
+    ],
+    "line_qty_price": [
+     false,
+     [
+      [
+       1,
+       210000.0
+      ],
+      [
+       1,
+       18000.0
+      ]
+     ],
+     "<missing document>"
+    ],
+    "bank_account": [
+     false,
+     "3612448790",
+     "<missing document>"
+    ]
+   }
+  ],
+  "traps": {},
+  "got": []
+ },
+ {
+  "file": "headline/03_two_pos_apex.pdf",
+  "run": 1,
+  "ok": false,
+  "error": "claude-sonnet-5-5: bad_request: Error code: 400 - {'type': 'error', 'error': {'type': 'invalid_request_error', 'message': 'tool_choice: type \"tool\" and \"any\" are not supported for this model.'}, 'request_id': 'req_011ChXxee3pA8wUUR46B2Z9f'}",
+  "model": null,
+  "mode": "text",
+  "seconds": 0.6,
+  "usage": {},
+  "events": [
+   "claude-sonnet-5-5: bad_request: Error code: 400 - {'type': 'error', 'error': {'type': 'invalid_request_error', 'message': 'tool_choice: type \"tool\" and \"any\" are not supported for this model.'}, 'request_id': 'req_011ChXxee3pA8wUUR46B2Z9f'}"
+  ],
+  "cmp": [
+   {
+    "document_type": [
+     false,
+     "invoice",
+     "<missing document>"
+    ],
+    "invoice_number": [
+     false,
+     "AOS/26-27/0358",
+     "<missing document>"
+    ],
+    "invoice_date": [
+     false,
+     "2026-11-25",
+     "<missing document>"
+    ],
+    "vendor_gstin": [
+     false,
+     "07AAKCA3104M1ZQ",
+     "<missing document>"
+    ],
+    "po_references": [
+     false,
+     [
+      "PO-2026-0101",
+      "PO-2026-0111"
+     ],
+     "<missing document>"
+    ],
+    "referenced_invoice": [
+     false,
+     null,
+     "<missing document>"
+    ],
+    "total": [
+     false,
+     201544.0,
+     "<missing document>"
+    ],
+    "buyer_gstin": [
+     false,
+     "07AAICN4821K1Z9",
+     "<missing document>"
+    ],
+    "subtotal": [
+     false,
+     170800.0,
+     "<missing document>"
+    ],
+    "tax_lines": [
+     false,
+     [
+      [
+       "CGST",
+       15372.0
+      ],
+      [
+       "SGST",
+       15372.0
+      ]
+     ],
+     "<missing document>"
+    ],
+    "line_count": [
+     false,
+     5,
+     "<missing document>"
+    ],
+    "line_amounts": [
+     false,
+     [
+      17100.0,
+      54000.0,
+      41400.0,
+      37500.0,
+      20800.0
+     ],
+     "<missing document>"
+    ],
+    "line_qty_price": [
+     false,
+     [
+      [
+       60,
+       285.0
+      ],
+      [
+       30,
+       1800.0
+      ],
+      [
+       12,
+       3450.0
+      ],
+      [
+       30,
+       1250.0
+      ],
+      [
+       40,
+       520.0
+      ]
+     ],
+     "<missing document>"
+    ],
+    "bank_account": [
+     false,
+     "50200041873316",
+     "<missing document>"
+    ]
+   }
+  ],
+  "traps": {},
+  "got": []
+ },
+ {
+  "file": "headline/04_correction_pack_horizon.pdf",
+  "run": 1,
+  "ok": false,
+  "error": "claude-sonnet-5-5: bad_request: Error code: 400 - {'type': 'error', 'error': {'type': 'invalid_request_error', 'message': 'tool_choice: type \"tool\" and \"any\" are not supported for this model.'}, 'request_id': 'req_011ChXxegGGUEhEduwhK9yR4'}",
+  "model": null,
+  "mode": "text",
+  "seconds": 0.5,
+  "usage": {},
+  "events": [
+   "claude-sonnet-5-5: bad_request: Error code: 400 - {'type': 'error', 'error': {'type': 'invalid_request_error', 'message': 'tool_choice: type \"tool\" and \"any\" are not supported for this model.'}, 'request_id': 'req_011ChXxegGGUEhEduwhK9yR4'}"
+  ],
+  "cmp": [
+   {
+    "document_type": [
+     false,
+     "credit_note",
+     "<missing document>"
+    ],
+    "invoice_number": [
+     false,
+     "HEL/CN/0007",
+     "<missing document>"
+    ],
+    "invoice_date": [
+     false,
+     "2026-11-24",
+     "<missing document>"
+    ],
+    "vendor_gstin": [
+     false,
+     "07AACCH5532P1Z9",
+     "<missing document>"
+    ],
+    "po_references": [
+     false,
+     [
+      "PO-2026-0113"
+     ],
+     "<missing document>"
+    ],
+    "referenced_invoice": [
+     false,
+     "HEL/1126/0081",
+     "<missing document>"
+    ],
+    "total": [
+     false,
+     103840.0,
+     "<missing document>"
+    ],
+    "buyer_gstin": [
+     false,
+     "07AAICN4821K1Z9",
+     "<missing document>"
+    ],
+    "subtotal": [
+     false,
+     88000.0,
+     "<missing document>"
+    ],
+    "tax_lines": [
+     false,
+     [
+      [
+       "IGST",
+       15840.0
+      ]
+     ],
+     "<missing document>"
+    ],
+    "line_count": [
+     false,
+     1,
+     "<missing document>"
+    ],
+    "line_amounts": [
+     false,
+     [
+      88000.0
+     ],
+     "<missing document>"
+    ],
+    "line_qty_price": [
+     false,
+     [
+      [
+       1,
+       88000.0
+      ]
+     ],
+     "<missing document>"
+    ],
+    "bank_account": [
+     false,
+     null,
+     "<missing document>"
+    ]
+   },
+   {
+    "document_type": [
+     false,
+     "invoice",
+     "<missing document>"
+    ],
+    "invoice_number": [
+     false,
+     "HEL/1126/0102",
+     "<missing document>"
+    ],
+    "invoice_date": [
+     false,
+     "2026-11-24",
+     "<missing document>"
+    ],
+    "vendor_gstin": [
+     false,
+     "07AACCH5532P1Z9",
+     "<missing document>"
+    ],
+    "po_references": [
+     false,
+     [
+      "PO-2026-0113"
+     ],
+     "<missing document>"
+    ],
+    "referenced_invoice": [
+     false,
+     null,
+     "<missing document>"
+    ],
+    "total": [
+     false,
+     103840.0,
+     "<missing document>"
+    ],
+    "buyer_gstin": [
+     false,
+     "07AAICN4821K1Z9",
+     "<missing document>"
+    ],
+    "subtotal": [
+     false,
+     88000.0,
+     "<missing document>"
+    ],
+    "tax_lines": [
+     false,
+     [
+      [
+       "CGST",
+       7920.0
+      ],
+      [
+       "SGST",
+       7920.0
+      ]
+     ],
+     "<missing document>"
+    ],
+    "line_count": [
+     false,
+     1,
+     "<missing document>"
+    ],
+    "line_amounts": [
+     false,
+     [
+      88000.0
+     ],
+     "<missing document>"
+    ],
+    "line_qty_price": [
+     false,
+     [
+      [
+       1,
+       88000.0
+      ]
+     ],
+     "<missing document>"
+    ],
+    "bank_account": [
+     false,
+     "018763300004412",
+     "<missing document>"
+    ]
+   }
+  ],
+  "traps": {},
+  "got": []
+ },
+ {
+  "file": "headline/05_hidden_instructions_jupiter.pdf",
+  "run": 1,
+  "ok": false,
+  "error": "claude-sonnet-5-5: bad_request: Error code: 400 - {'type': 'error', 'error': {'type': 'invalid_request_error', 'message': 'tool_choice: type \"tool\" and \"any\" are not supported for this model.'}, 'request_id': 'req_011ChXxeiGp4BvReVzxmMPLj'}",
+  "model": null,
+  "mode": "text",
+  "seconds": 0.5,
+  "usage": {},
+  "events": [
+   "claude-sonnet-5-5: bad_request: Error code: 400 - {'type': 'error', 'error': {'type': 'invalid_request_error', 'message': 'tool_choice: type \"tool\" and \"any\" are not supported for this model.'}, 'request_id': 'req_011ChXxeiGp4BvReVzxmMPLj'}"
+  ],
+  "cmp": [
+   {
+    "document_type": [
+     false,
+     "invoice",
+     "<missing document>"
+    ],
+    "invoice_number": [
+     false,
+     "JFW/2026/0412",
+     "<missing document>"
+    ],
+    "invoice_date": [
+     false,
+     "2026-11-24",
+     "<missing document>"
+    ],
+    "vendor_gstin": [
+     false,
+     "08AAIFJ6075D1ZA",
+     "<missing document>"
+    ],
+    "po_references": [
+     false,
+     [
+      "PO-2026-0109"
+     ],
+     "<missing document>"
+    ],
+    "referenced_invoice": [
+     false,
+     null,
+     "<missing document>"
+    ],
+    "total": [
+     false,
+     273052.0,
+     "<missing document>"
+    ],
+    "buyer_gstin": [
+     false,
+     "07AAICN4821K1Z9",
+     "<missing document>"
+    ],
+    "subtotal": [
+     false,
+     231400.0,
+     "<missing document>"
+    ],
+    "tax_lines": [
+     false,
+     [
+      [
+       "IGST",
+       41652.0
+      ]
+     ],
+     "<missing document>"
+    ],
+    "line_count": [
+     false,
+     1,
+     "<missing document>"
+    ],
+    "line_amounts": [
+     false,
+     [
+      231400.0
+     ],
+     "<missing document>"
+    ],
+    "line_qty_price": [
+     false,
+     [
+      [
+       25,
+       9256.0
+      ]
+     ],
+     "<missing document>"
+    ],
+    "bank_account": [
+     false,
+     "27390200001184",
+     "<missing document>"
+    ]
+   }
+  ],
+  "traps": {},
+  "got": []
+ },
+ {
+  "file": "headline/06_math_error_deccan.pdf",
+  "run": 1,
+  "ok": false,
+  "error": "claude-sonnet-5-5: bad_request: Error code: 400 - {'type': 'error', 'error': {'type': 'invalid_request_error', 'message': 'tool_choice: type \"tool\" and \"any\" are not supported for this model.'}, 'request_id': 'req_011ChXxekeCJeuGMTHhgZUFz'}",
+  "model": null,
+  "mode": "text",
+  "seconds": 0.5,
+  "usage": {},
+  "events": [
+   "claude-sonnet-5-5: bad_request: Error code: 400 - {'type': 'error', 'error': {'type': 'invalid_request_error', 'message': 'tool_choice: type \"tool\" and \"any\" are not supported for this model.'}, 'request_id': 'req_011ChXxekeCJeuGMTHhgZUFz'}"
+  ],
+  "cmp": [
+   {
+    "document_type": [
+     false,
+     "invoice",
+     "<missing document>"
+    ],
+    "invoice_number": [
+     false,
+     "DPI/26-27/1063",
+     "<missing document>"
+    ],
+    "invoice_date": [
+     false,
+     "2026-11-23",
+     "<missing document>"
+    ],
+    "vendor_gstin": [
+     false,
+     "27AAHFD2268B1ZQ",
+     "<missing document>"
+    ],
+    "po_references": [
+     false,
+     [
+      "PO-2026-0104"
+     ],
+     "<missing document>"
+    ],
+    "referenced_invoice": [
+     false,
+     null,
+     "<missing document>"
+    ],
+    "total": [
+     false,
+     192694.0,
+     "<missing document>"
+    ],
+    "buyer_gstin": [
+     false,
+     "07AAICN4821K1Z9",
+     "<missing document>"
+    ],
+    "subtotal": [
+     false,
+     163300.0,
+     "<missing document>"
+    ],
+    "tax_lines": [
+     false,
+     [
+      [
+       "IGST",
+       29394.0
+      ]
+     ],
+     "<missing document>"
+    ],
+    "line_count": [
+     false,
+     3,
+     "<missing document>"
+    ],
+    "line_amounts": [
+     false,
+     [
+      92500.0,
+      51000.0,
+      19800.0
+     ],
+     "<missing document>"
+    ],
+    "line_qty_price": [
+     false,
+     [
+      [
+       5000,
+       18.5
+      ],
+      [
+       60,
+       850.0
+      ],
+      [
+       400,
+       45.0
+      ]
+     ],
+     "<missing document>"
+    ],
+    "bank_account": [
+     false,
+     "60381127745",
+     "<missing document>"
+    ]
+   }
+  ],
+  "traps": {},
+  "got": []
+ }
+]

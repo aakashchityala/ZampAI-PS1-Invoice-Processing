@@ -1,0 +1,8 @@
+pymupdf>=2.2
+pydantic>=2.13
+python-dotenv>=1.2
+google-genai>=3.6
+anthropic>=2.14
+pytest>=9.0
+rapidfuzz>=3.14
+pyyaml>=6.0

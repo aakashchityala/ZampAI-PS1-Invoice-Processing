@@ -93,8 +93,14 @@ for fname, docs in by_file.items():
         tax = round(sum(t["amount"] for t in x["tax_lines"]), 2)
         bad_lines = [i for i, l in enumerate(x["lines"], 1)
                      if abs(round(l["quantity"] * l["unit_price"], 2) - l["amount"]) > 0.01]
-        footing_ok = abs(line_sum - (x["total"] if x["prices_include_tax"] else x["subtotal"])) < 0.01
-        printed_ok = abs(x["subtotal"] + tax - x["total"]) < 0.01
+        if x["prices_include_tax"]:
+            check(x["subtotal"] is None, f"doc{e['doc_index']}: tax-inclusive invoice prints no subtotal "
+                                         "(answer key expects null)")
+            footing_ok = abs(line_sum - x["total"]) < 0.01
+            printed_ok = True
+        else:
+            footing_ok = abs(line_sum - x["subtotal"]) < 0.01
+            printed_ok = abs(x["subtotal"] + tax - x["total"]) < 0.01
         if "VENDOR_MATH_ERROR" in e["expected_reason_codes"]:
             l = x["lines"][bad_lines[0] - 1] if bad_lines else None
             check(bool(bad_lines), f"doc{e['doc_index']}: line {bad_lines[0] if bad_lines else '?'} prints "

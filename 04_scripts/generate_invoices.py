@@ -534,7 +534,8 @@ def to_extraction(d):
         referenced_invoice=d.get("against"), currency="INR", prices_include_tax=d["tax_mode"] == "inclusive",
         lines=[dict(description=l["desc"], hsn_sac=l["hsn"], quantity=l["qty"], unit=l["uom"],
                     unit_price=l["rate"], amount=amt(l)) for l in d["lines"]],
-        subtotal=c["taxable"], tax_lines=[dict(tax_type=t[0], rate_percent=t[1], amount=t[2]) for t in c["taxes"]],
+        # A tax-inclusive invoice prints no subtotal: a perfect extractor returns null, not a computed figure.
+        subtotal=None if d["tax_mode"] == "inclusive" else c["taxable"], tax_lines=[dict(tax_type=t[0], rate_percent=t[1], amount=t[2]) for t in c["taxes"]],
         total=c["total"],
         bank=None if d["doc_type"] == "credit_note" else dict(bank_name=bk["bank_name"],
                                                                account_number=bk["account_number"], ifsc=bk["ifsc"]),

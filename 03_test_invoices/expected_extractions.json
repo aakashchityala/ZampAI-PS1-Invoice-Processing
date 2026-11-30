@@ -595,7 +595,7 @@
           "amount": 28320.0
         }
       ],
-      "subtotal": 162000.0,
+      "subtotal": null,
       "tax_lines": [
         {
           "tax_type": "CGST",
