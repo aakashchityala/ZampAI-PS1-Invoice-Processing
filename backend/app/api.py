@@ -293,9 +293,11 @@ def codes():
 def health():
     s = SETTINGS
     model = {"anthropic": s.anthropic_model, "gemini": (s.gemini_models or ["?"])[0], "replay": "answer key"}
+    with lock:
+        b = store.buyer()
     return {"ok": True, "provider": s.llm_provider, "model": model.get(s.llm_provider),
-            "narrator": s.narrator_model if s.ai_explanations else None, "stage_delay_ms": STAGE_DELAY_MS}
-
+            "narrator": s.narrator_model if s.ai_explanations else None, "stage_delay_ms": STAGE_DELAY_MS,
+            "buyer": {"name": b["name"], "gstin": b["gstin"]}}
 
 # Serve the built frontend from the same server when it exists (one URL for the demo).
 _dist = REPO_ROOT / "frontend" / "dist"

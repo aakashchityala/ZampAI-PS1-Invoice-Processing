@@ -81,9 +81,8 @@ export default function App() {
         </nav>
         <div className="mt-auto px-6 pb-6">
           <div className="border-t border-line pt-5">
-            <div className="flex items-center gap-2 text-[15px] font-bold"><span className="h-2 w-2 rounded-full bg-emerald-500" /> Northwind Retail</div>
-            <div className="pl-4 text-xs text-muted">GSTIN 07AAICN4821K1Z9</div>
-          </div>
+            <div className="flex items-center gap-2 text-[15px] font-bold"><span className="h-2 w-2 rounded-full bg-emerald-500" /> {(health?.buyer?.name || "…").replace(/\s+(Private Limited|Pvt\.? Ltd\.?)$/i, "")}</div>
+            <div className="pl-4 text-xs text-muted">{health?.buyer ? `GSTIN ${health.buyer.gstin}` : ""}</div>          </div>
         </div>
       </aside>
 

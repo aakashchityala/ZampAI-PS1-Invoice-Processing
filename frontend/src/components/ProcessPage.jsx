@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { FileText, ScanLine, Upload } from "lucide-react";
+import { Upload } from "lucide-react";
 import { api } from "../api";
-import { inr } from "../format";
 import RunView from "./RunView";
-import { Pill } from "./ui";
 
 function UploadCard({ onFile, busy }) {
   const ref = useRef();
@@ -21,31 +19,11 @@ function UploadCard({ onFile, busy }) {
   );
 }
 
-function SampleCard({ x, onPick, busy }) {
-  return (
-    <button disabled={busy} onClick={() => onPick(x.file)}
-      className="card flex flex-col p-4 text-left transition hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-[0_6px_20px_rgba(108,92,231,0.10)] disabled:opacity-50">
-      <div className="flex items-start gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-page text-muted">{x.scanned ? <ScanLine size={17} /> : <FileText size={17} />}</span>
-        <div className="min-w-0 flex-1">
-          <div className="truncate font-bold">{x.vendor}</div>
-          <div className="text-xs text-muted">{x.number}</div>
-        </div>
-        <div className="num text-sm font-bold">{inr(x.total)}</div>
-      </div>
-      <p className="mt-3 line-clamp-2 text-[13px] text-muted">{x.scenario}</p>
-      <div className="mt-3 flex gap-1.5">{x.expected.split(";").map((e, i) => <Pill key={i} status={e} />)}</div>
-    </button>
-  );
-}
-
 export default function ProcessPage({ openRun, onChange }) {
   const [runId, setRunId] = useState(openRun?.id || null);
   const [live, setLive] = useState(!!openRun?.live);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [list, setList] = useState([]);
-  useEffect(() => { api.samples().then(setList).catch(() => setList([])); }, []);
   useEffect(() => { if (openRun) { setRunId(openRun.id); setLive(!!openRun.live); } }, [openRun]);
 
   const start = async (fn) => {
@@ -69,19 +47,6 @@ export default function ProcessPage({ openRun, onChange }) {
           {err && <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{err}</p>}
         </div>
       </div>
-
-      {[["headline", "Demo invoices", "Six cases, each testing something specific"],
-        ["regression", "More test cases", "R1, R2 and R3 bill the same PO in three parts: run them in order"]].map(([g, title, sub]) => (
-        <section key={g}>
-          <div className="mb-3 flex flex-wrap items-baseline gap-x-3">
-            <h2 className="text-base font-extrabold">{title}</h2>
-            <span className="text-sm text-muted">{sub}</span>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {list.filter((x) => x.group === g).map((x) => <SampleCard key={x.file} x={x} busy={busy} onPick={(f) => start(() => api.startSample(f))} />)}
-          </div>
-        </section>
-      ))}
     </div>
   );
 }
