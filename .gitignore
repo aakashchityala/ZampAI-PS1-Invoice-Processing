@@ -231,3 +231,7 @@ node_modules/
 .cache/
 .DS_Store
 day4_run.txt
+# SQLite side files and stray local databases
+*.db-shm
+*.db-wal
+backend/.data/
