@@ -34,8 +34,12 @@ def show(e):
     elif t == "run_finished":
         for d in e["documents"]:
             print(f"  ▶ doc{d['doc_index']} {d['decision']}  {', '.join(d['codes'])}")
-            print(f"    {d['explanation']}")
+            print(f"    {d['explanation']}  [{'AI-written, checked' if d['explanation_source'] == 'ai' else 'template'}]")
             print(f"    Next: {d['next_action']}")
+            if d.get("vendor_email"):
+                print(f"    Draft email to {d['vendor_email_to']}: {d['vendor_email']['subject']}")
+                for line in d["vendor_email"]["body"].splitlines():
+                    print(f"      | {line}")
 
 
 def main():
@@ -45,6 +49,7 @@ def main():
     ap.add_argument("--replay", action="store_true", help="use the answer key instead of calling the AI")
     ap.add_argument("--reset", action="store_true")
     ap.add_argument("--no-cache", action="store_true")
+    ap.add_argument("--no-ai-text", action="store_true", help="template explanations only (no second AI call)")
     a = ap.parse_args()
 
     store = Store()
@@ -52,6 +57,8 @@ def main():
         store.reset()
         print("Demo database reset.")
     settings = get_settings()
+    if a.no_ai_text:
+        settings.ai_explanations = False
     provider = make_provider(settings, "replay") if a.replay else None
     files = list(a.files)
     if a.all:

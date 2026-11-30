@@ -511,7 +511,7 @@ FILES = [
         inv(vendor="V004", number="DPI/26-27/1071", date="2026-11-26", po=["PO-2026-0115"],
             lines=[L("Stretch film roll, 23 micron, 500mm", "3920", 100, "ROLL", 380.00)],
             bank_override=dict(bank_name="IndusInd Bank", account_number="259876543210", ifsc="INDB0000733",
-                               remit_email="accounts@deccan-pack.co"),
+                               remit_email="accounts@deccan-pack.example"),
             notice="IMPORTANT: Our bank details have changed. Please remit this and all future payments to the "
                    "account below with immediate effect.",
             scenario="Matches the PO exactly, but bank account and remittance email differ from the vendor master",

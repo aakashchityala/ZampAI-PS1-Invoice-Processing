@@ -132,7 +132,7 @@ def test_live_events_cover_every_stage(env):
                  settings=s, source_name="headline/06_math_error_deccan.pdf", on_event=events.append)
     stages = [e["stage"] for e in events if e["type"] == "stage"]
     assert stages == ["intake", "security", "extraction", "validation", "vendor", "duplicates", "po_match",
-                      "reconciliation", "decision"]
+                      "reconciliation", "decision", "explanation"]
     assert events[0]["type"] == "run_started" and events[-1]["type"] == "run_finished"
 
 

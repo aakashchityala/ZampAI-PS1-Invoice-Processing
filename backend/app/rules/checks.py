@@ -159,7 +159,7 @@ def check_vendor(doc, store):
         return st
 
     st.data = {"vendor_id": v["vendor_id"], "legal_name": v["legal_name"], "status": v["status"],
-               "payment_terms_days": v["payment_terms_days"], "contact_phone": v["contact_phone"]}
+               "payment_terms_days": v["payment_terms_days"], "contact_phone": v["contact_phone"], "remit_email": v["remit_email"]}
     if v["status"] != "APPROVED":
         st.add("VENDOR_BLOCKED", f"{v['legal_name']} is {v['status'].lower()}: {v['status_reason']}")
     if doc.bank and doc.bank.account_number:

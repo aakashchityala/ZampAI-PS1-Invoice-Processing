@@ -132,7 +132,8 @@ class AnthropicProvider:
         content.append({"type": "text", "text": prompt})
         kwargs = dict(model=model, max_tokens=8000, system=system, messages=[{"role": "user", "content": content}])
         if self.send_schema:
-            kwargs["output_config"] = {"format": {"type": "json_schema", "schema": self._strict_schema}}
+            fmt = self._strict_schema if (schema or {}).get("title") == "ExtractionResult" else schema
+            kwargs["output_config"] = {"format": {"type": "json_schema", "schema": fmt}}
         try:
             resp = self._client.messages.create(**kwargs)
         except a.AuthenticationError as e:

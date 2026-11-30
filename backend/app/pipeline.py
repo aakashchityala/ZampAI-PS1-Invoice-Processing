@@ -18,6 +18,7 @@ from .config import get_settings
 from .db import Store
 from .extraction.extractor import extract
 from .extraction.pdf_reader import read_pdf
+from .narrator import build_facts, narrate
 from .rules.checks import check_duplicates, check_vendor, inr, validate
 from .rules.decision import APPROVED, CREDIT_APPLIED, NEEDS_REVIEW, REJECTED, decide, explain
 from .rules.matching import apply_credit_note, match_po, reconcile
@@ -98,13 +99,15 @@ def process_file(path, store=None, provider=None, settings=None, use_cache=True,
     page_text = "\n".join(p.text for p in pdf.pages) if pdf.mode == "text" else None
     buyer = store.buyer()
     for i, doc in enumerate(docs, 1):
-        run["documents"].append(_process_document(i, doc, security, page_text, buyer, store, run, emit))
+        run["documents"].append(_process_document(i, doc, security, page_text, buyer, store, run, emit,
+                                                  provider, settings, use_cache))
 
     _finish(run, store, emit, t0)
     return run
 
 
-def _process_document(i, doc, security, page_text, buyer, store, run, emit):
+def _process_document(i, doc, security, page_text, buyer, store, run, emit, provider=None, settings=None,
+                      use_cache=True):
     stages = []
 
     def stage(st):
@@ -138,6 +141,19 @@ def _process_document(i, doc, security, page_text, buyer, store, run, emit):
                       data={"decision": status, "codes": codes, "explanation": explanation, "next_action": next_action})
     stage(dec)
 
+    # ---- explanation: AI writes it from the facts above; checked, or the template stays
+    facts = build_facts(status, doc, ordered, vend.data, buyer, {"explanation": explanation, "next_action": next_action})
+    t = time.monotonic()
+    nar = narrate(facts, provider=provider, settings=settings, use_cache=use_cache)
+    exp = StageResult("explanation", ms=int((time.monotonic() - t) * 1000),
+                      data={"source": nar["source"], "model": nar["model"], "note": nar["note"],
+                            "vendor_email": nar["vendor_email"], "template_explanation": explanation})
+    exp.summary = ((f"Written by {nar['model']} and checked against the decision facts"
+                    + (" (from cache)" if nar["note"] == "from cache" else "")) if nar["source"] == "ai"
+                   else f"Template explanation ({nar['note']})")
+    stage(exp)
+    explanation, next_action = nar["explanation"], nar["next_action"]
+
     # ---- persist before the next document in the same file is checked
     with store.tx() as c:
         allocations = (recon.data.get("allocation") or {}) if recon and not recon.skipped else {}
@@ -158,7 +174,9 @@ def _process_document(i, doc, security, page_text, buyer, store, run, emit):
             "invoice_date": doc.invoice_date, "vendor_name": vend.data.get("legal_name") or doc.vendor_name,
             "vendor_id": vendor_id, "total": doc.total, "total_display": inr(doc.total),
             "po_references": doc.po_references, "decision": status, "codes": codes, "headline": headline,
-            "explanation": explanation, "next_action": next_action,
+            "explanation": explanation, "next_action": next_action, "explanation_source": nar["source"],
+            "vendor_email": nar["vendor_email"] if nar["vendor_email"]["body"] else None,
+            "vendor_email_to": facts["vendor_email"] if nar["vendor_email"]["body"] else None,
             "security_hold": any(f.details.get("security_hold") for f in security.findings),
             "stages": [d for _, d in stages]}
 
@@ -174,7 +192,8 @@ def _finish(run, store, emit, t0):
     with store.tx() as c:
         store.save_run(c, run)
     emit({"type": "run_finished", "run_id": run["run_id"], "summary": run["summary"],
-          "documents": [{k: d[k] for k in ("doc_index", "decision", "codes", "headline", "explanation", "next_action")}
+          "documents": [{k: d.get(k) for k in ("doc_index", "decision", "codes", "headline", "explanation", "next_action",
+                                               "explanation_source", "vendor_email", "vendor_email_to")}
                         for d in run["documents"]]})
 
 
@@ -184,5 +203,6 @@ def _finish_failed(run, store, ex, emit, t0):
                              "vendor_name": None, "vendor_id": None, "total": None, "total_display": "-",
                              "po_references": [], "decision": status, "codes": codes, "headline": "Hold for review",
                              "explanation": ex.findings[0].message, "next_action": ex.findings[0].next_action,
-                             "security_hold": False, "stages": []})
+                             "security_hold": False, "explanation_source": "template", "vendor_email": None,
+                             "vendor_email_to": None, "stages": []})
     _finish(run, store, emit, t0)

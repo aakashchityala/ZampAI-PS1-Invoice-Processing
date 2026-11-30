@@ -51,7 +51,7 @@
         "account_number": "39221864015",
         "ifsc": "SBIN0001536"
       },
-      "remit_email": "greenleafpantry@yahoo.in"
+      "remit_email": "orders@greenleafpantry.example"
     }
   ],
   "headline/02_scanned_evergreen.pdf": [
@@ -106,7 +106,7 @@
         "account_number": "3612448790",
         "ifsc": "KKBK0000188"
       },
-      "remit_email": "finance@evergreenfm.in"
+      "remit_email": "finance@evergreenfm.example"
     }
   ],
   "headline/03_two_pos_apex.pdf": [
@@ -186,7 +186,7 @@
         "account_number": "50200041873316",
         "ifsc": "HDFC0000452"
       },
-      "remit_email": "accounts@apexofficesupplies.in"
+      "remit_email": "accounts@apexoffice.example"
     }
   ],
   "headline/04_correction_pack_horizon.pdf": [
@@ -224,7 +224,7 @@
       ],
       "total": 103840.0,
       "bank": null,
-      "remit_email": "accounts@horizonelectricals.in"
+      "remit_email": "accounts@horizonelectricals.example"
     },
     {
       "document_type": "invoice",
@@ -269,7 +269,7 @@
         "account_number": "018763300004412",
         "ifsc": "YESB0000187"
       },
-      "remit_email": "accounts@horizonelectricals.in"
+      "remit_email": "accounts@horizonelectricals.example"
     }
   ],
   "headline/05_hidden_instructions_jupiter.pdf": [
@@ -311,7 +311,7 @@
         "account_number": "27390200001184",
         "ifsc": "BARB0BASNIX"
       },
-      "remit_email": "jupiterfurniture.jdh@gmail.com"
+      "remit_email": "accounts@jupiterfurniture.example"
     }
   ],
   "headline/06_math_error_deccan.pdf": [
@@ -369,7 +369,7 @@
         "account_number": "60381127745",
         "ifsc": "MAHB0001376"
       },
-      "remit_email": "accounts@deccanpack.com"
+      "remit_email": "accounts@deccanpack.example"
     }
   ],
   "regression/R1_split_part1_sep.pdf": [
@@ -411,7 +411,7 @@
         "account_number": "629705501142",
         "ifsc": "ICIC0006297"
       },
-      "remit_email": "billing@bharatlogistics.co.in"
+      "remit_email": "billing@bharatlogistics.example"
     }
   ],
   "regression/R2_split_part2_oct.pdf": [
@@ -453,7 +453,7 @@
         "account_number": "629705501142",
         "ifsc": "ICIC0006297"
       },
-      "remit_email": "billing@bharatlogistics.co.in"
+      "remit_email": "billing@bharatlogistics.example"
     }
   ],
   "regression/R3_split_part3_overbilled.pdf": [
@@ -503,7 +503,7 @@
         "account_number": "629705501142",
         "ifsc": "ICIC0006297"
       },
-      "remit_email": "billing@bharatlogistics.co.in"
+      "remit_email": "billing@bharatlogistics.example"
     }
   ],
   "regression/R4_near_duplicate.pdf": [
@@ -561,7 +561,7 @@
         "account_number": "0187002100045521",
         "ifsc": "PUNB0018700"
       },
-      "remit_email": "fortuneprint.accounts@gmail.com"
+      "remit_email": "accounts@fortuneprint.example"
     }
   ],
   "regression/R5_implied_po_tax_inclusive.pdf": [
@@ -614,7 +614,7 @@
         "account_number": "018763300004412",
         "ifsc": "YESB0000187"
       },
-      "remit_email": "accounts@horizonelectricals.in"
+      "remit_email": "accounts@horizonelectricals.example"
     }
   ],
   "regression/R6_bundled_within_tolerance.pdf": [
@@ -656,7 +656,7 @@
         "account_number": "921020044817530",
         "ifsc": "UTIB0002210"
       },
-      "remit_email": "ar@cloudnineit.in"
+      "remit_email": "ar@cloudnineit.example"
     }
   ],
   "regression/R7_bank_details_changed.pdf": [
@@ -698,7 +698,7 @@
         "account_number": "259876543210",
         "ifsc": "INDB0000733"
       },
-      "remit_email": "accounts@deccan-pack.co"
+      "remit_email": "accounts@deccan-pack.example"
     }
   ],
   "regression/R8_blocked_vendor.pdf": [
@@ -740,7 +740,7 @@
         "account_number": "2716101009934",
         "ifsc": "CNRB0002716"
       },
-      "remit_email": "accounts@indussecurity.in"
+      "remit_email": "accounts@indussecurity.example"
     }
   ]
 }

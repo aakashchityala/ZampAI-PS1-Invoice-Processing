@@ -28,6 +28,10 @@ class Settings:
     anthropic_model: str = field(default_factory=lambda: os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5").strip())
     cache_dir: Path = field(default_factory=lambda: Path(os.getenv("CACHE_DIR", REPO_ROOT / ".cache" / "extractions")))
     test_invoices_dir: Path = REPO_ROOT / "03_test_invoices"
+    # Second AI step: writes the explanation and vendor email from the decision facts (never decides).
+    ai_explanations: bool = field(default_factory=lambda: os.getenv("AI_EXPLANATIONS", "on").strip().lower()
+                                  in ("1", "on", "true", "yes"))
+    narrator_model: str = field(default_factory=lambda: os.getenv("NARRATOR_MODEL", "claude-haiku-5-5").strip())
     request_timeout_s: float = field(default_factory=lambda: float(os.getenv("LLM_TIMEOUT_S", "90")))
 
 
