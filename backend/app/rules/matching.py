@@ -82,6 +82,10 @@ def match_po(doc, vendor_id, store):
         st.summary = st.findings[0].message if st.findings else "No PO to match"
         return st
 
+    for po in valid:
+        if doc.invoice_date and po.get("po_date") and doc.invoice_date < po["po_date"]:
+            st.add("DATE_BEFORE_PO", f"Invoice dated {doc.invoice_date}, before {po['po_number']} was raised "
+                                     f"({po['po_date']})", po_number=po["po_number"], po_date=po["po_date"])
     lines = match_lines(doc, valid, rate)
     if len(valid) > 1:
         amb = [l for l in lines if l["ambiguous_with"]]
@@ -94,7 +98,8 @@ def match_po(doc, vendor_id, store):
                 per.setdefault(l["match"]["po_number"], []).append(l["index"] + 1)
             st.add("MULTI_PO_ALLOCATED", "Lines allocated: " + "; ".join(
                 f"{po} gets line(s) {', '.join(map(str, idx))}" for po, idx in per.items()))
-    st.data = {"pos": [{k: p[k] for k in ("po_number", "total", "consumed", "remaining", "tax_rate_pct", "description")}
+    st.data = {"pos": [{k: p[k] for k in ("po_number", "po_date", "total", "consumed", "remaining", "tax_rate_pct",
+                                         "description")}
                        | {"lines": p["lines"]} for p in valid], "lines": lines, "how": how, "tax_rate": rate}
     names = ", ".join(p["po_number"] for p in valid)
     st.summary = (f"{names} ({how})" if not [f for f in st.findings if f.severity != INFO]
@@ -143,6 +148,12 @@ def reconcile(doc, match):
         return st
     rate = match.data.get("tax_rate") or next(iter(pos.values()))["tax_rate_pct"] or 0
     tol = rule("amounts.rupee_tolerance")
+    inv_rate = match.data.get("tax_rate")
+    if inv_rate is not None:
+        for p in pos.values():
+            if p.get("tax_rate_pct") is not None and abs(inv_rate - p["tax_rate_pct"]) > 0.01:
+                st.add("TAX_RATE_MISMATCH", f"Invoice charges {inv_rate:g}% GST, but {p['po_number']} is at "
+                                            f"{p['tax_rate_pct']:g}%", invoice_rate=inv_rate, po_rate=p["tax_rate_pct"])
     if doc.prices_include_tax:
         st.add("TAX_INCLUSIVE_NORMALISED", f"Prices include GST; divided by {1 + rate / 100:g} to compare with the PO")
 

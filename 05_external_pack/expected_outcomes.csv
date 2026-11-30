@@ -1,0 +1,21 @@
+test_no,file,category,scenario,answer_key_decision,expected_decision
+1,invoices/INV_01_Brightline.pdf,Missing data,No grand total on invoice,HOLD - Request info from vendor,NEEDS_REVIEW
+2,invoices/INV_02_Sahyadri.pdf,Vendor,Vendor GSTIN does not match vendor master,HOLD - GSTIN mismatch,NEEDS_REVIEW
+3,invoices/INV_03_Coldchain.pdf,Line items,Extra line item not on PO,HOLD - Unauthorised line item,NEEDS_REVIEW
+4,invoices/INV_04_Tarang.pdf,Tolerance,Price variance above tolerance,HOLD - Manual review,NEEDS_REVIEW
+5,invoices/INV_05_Meridian.pdf,Duplicate,Exact duplicate of a paid invoice,REJECT - Duplicate,REJECTED
+6,invoices/INV_06_Precision.pdf,Duplicate,Near-duplicate (re-issued with altered number),HOLD - Possible duplicate,NEEDS_REVIEW
+7,invoices/INV_07_Ganga.pdf,Date,Future-dated invoice,HOLD - Invalid date,NEEDS_REVIEW
+8,invoices/INV_08_Konkan.pdf,Split PO,Split PO - cumulative billing exceeds PO,HOLD - Exceeds PO balance,NEEDS_REVIEW
+9,invoices/INV_09_QuickServe.pdf,Vendor,Vendor not in approved vendor master,REJECT - Unapproved vendor,REJECTED
+10,invoices/INV_10_Aravalli.pdf,Missing data,Missing invoice number,HOLD - Request info from vendor,NEEDS_REVIEW
+11,invoices/INV_11_Nimbus.pdf,Missing data,Missing invoice date,HOLD - Request info from vendor,NEEDS_REVIEW
+12,invoices/INV_12_Meridian.pdf,PO matching,PO number belongs to a different vendor,HOLD - PO / vendor mismatch,NEEDS_REVIEW
+13,invoices/INV_13_Brightline.pdf,PO matching,No PO number - ambiguous (two candidate POs),HOLD - Manual review,NEEDS_REVIEW
+14,invoices/INV_14_Coldchain.pdf,Tax,Wrong GST rate (12% instead of 18%),REJECT - Return to vendor,REJECTED
+15,invoices/INV_15_Precision.pdf,Buyer,Billed to a different legal entity,REJECT - Wrong bill-to entity,REJECTED
+16,invoices/INV_16_Sahyadri.pdf,Data integrity,Arithmetic error on invoice,REJECT - Return to vendor,REJECTED
+17,invoices/INV_17_Aravalli.pdf,Fraud / control,Bank account differs from vendor master,HOLD - Bank detail verification,NEEDS_REVIEW
+18,invoices/INV_18_Konkan_scanned.pdf,Date,Scanned + stale invoice dated before the PO,HOLD - Invalid date,NEEDS_REVIEW
+19,invoices/INV_19_Tarang_scanned.pdf,Tax,Scanned + wrong GST type (CGST/SGST on interstate supply),REJECT - Return to vendor,REJECTED
+20,invoices/INV_20_Sahyadri.pdf,3-way match,Billed qty exceeds goods received (3-way match),HOLD - Qty exceeds GRN,NEEDS_REVIEW

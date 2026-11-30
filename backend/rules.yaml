@@ -3,11 +3,15 @@
 tolerance:
   # How far an invoice may exceed what the PO still allows (or a unit price its PO price).
   approve_up_to_pct: 2.0      # up to this: approve, noted as within tolerance
-  review_up_to_pct: 10.0      # above approve, up to this: hold for review; above this: reject
+  review_up_to_pct: 10.0      # above approve, up to this: hold for review; above this: reject (null: never reject)
 
 amounts:
   rupee_tolerance: 1.00       # rounding allowance when checking totals and tax
   line_tolerance: 0.50        # rounding allowance for quantity x unit price on a line
+
+dates:
+  max_age_days: 180           # older than this: hold (stale or recycled invoice)
+  allow_future_days: 0        # dated after the processing date: hold
 
 duplicates:
   same_amount_window_days: 7  # same vendor + same amount within this many days = suspected duplicate
@@ -21,3 +25,8 @@ matching:
 security:
   hidden_text_max_font_pt: 3.0     # text smaller than this is treated as hidden
   hidden_text_min_lightness: 0.92  # text this close to white is treated as hidden
+
+# Optional: change a reason code's severity (reject | review | info) without touching code.
+# Example: a client who rejects outright any invoice billed to the wrong entity:
+#   WRONG_BUYER: reject
+severities: {}

@@ -13,7 +13,9 @@ from pathlib import Path
 
 from .config import REPO_ROOT
 
-DATA_DIR = REPO_ROOT / "02_test_data"
+# Master data to seed from: DATA_DIR (absolute, or relative to the repo root), default 02_test_data.
+DATA_DIR = Path(os.getenv("DATA_DIR") or "02_test_data")
+DATA_DIR = DATA_DIR if DATA_DIR.is_absolute() else REPO_ROOT / DATA_DIR
 DEFAULT_DB = Path(os.getenv("DB_PATH", REPO_ROOT / ".data" / "ap.db"))
 
 CONSUMING = ("APPROVED", "PAID")                  # statuses that use up PO budget
@@ -54,8 +56,8 @@ CREATE INDEX IF NOT EXISTS ix_runs_sha ON runs(sha256);
 """
 
 
-def _rows(name):
-    with open(DATA_DIR / name, newline="") as f:
+def _rows(name, data_dir=None):
+    with open(Path(data_dir or DATA_DIR) / name, newline="") as f:
         return list(csv.DictReader(f))
 
 
@@ -66,8 +68,9 @@ def _num(v):
 class Store:
     """Thin wrapper over one SQLite file. Safe to share across threads (one lock around writes)."""
 
-    def __init__(self, path=DEFAULT_DB):
+    def __init__(self, path=DEFAULT_DB, data_dir=None):
         self.path = Path(path)
+        self.data_dir = Path(data_dir) if data_dir else DATA_DIR
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         self.conn = sqlite3.connect(self.path, check_same_thread=False)
@@ -90,29 +93,29 @@ class Store:
     # ------------------------------------------------------------------ seeding
 
     def seed(self):
-        """Load master data and invoice history from 02_test_data/ (a clean, known demo state)."""
+        """Load master data and invoice history from the data folder (a clean, known demo state)."""
         with self.tx() as c:
             for t in ("buyer", "vendors", "purchase_orders", "po_lines", "invoices", "allocations", "runs",
                       "run_stages", "reviews", "vendor_emails"):
                 c.execute(f"DELETE FROM {t}")
-            b = _rows("buyer.csv")[0]
+            b = _rows("buyer.csv", self.data_dir)[0]
             c.execute("INSERT INTO buyer VALUES (?,?,?,?,?)", (b["gstin"], b["name"], b["address"], b["state"],
                                                                b["state_code"]))
-            for v in _rows("vendors.csv"):
+            for v in _rows("vendors.csv", self.data_dir):
                 c.execute("INSERT INTO vendors VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
                     v["vendor_id"], v["legal_name"], v["gstin"], v["pan"], v["state"], v["state_code"], v["city"],
                     v["address"], v["status"], v["status_reason"], int(v["payment_terms_days"]),
                     v.get("contact_phone", ""), v["bank_name"], v["account_number"], v["ifsc"], v["remit_email"]))
-            for p in _rows("purchase_orders.csv"):
+            for p in _rows("purchase_orders.csv", self.data_dir):
                 c.execute("INSERT INTO purchase_orders VALUES (?,?,?,?,?,?,?,?,?,?,?)", (
                     p["po_number"], p["vendor_id"], p["po_date"], p["department"], p["description"], p["currency"],
                     _num(p["tax_rate_pct"]), _num(p["subtotal"]), _num(p["tax_amount"]), _num(p["total"]),
                     p["status"]))
-            for l in _rows("po_lines.csv"):
+            for l in _rows("po_lines.csv", self.data_dir):
                 c.execute("INSERT INTO po_lines VALUES (?,?,?,?,?,?,?,?,?)", (
                     l["po_number"], int(l["line_no"]), l["item_code"], l["description"], l["hsn_sac"],
                     _num(l["qty"]), l["uom"], _num(l["unit_price"]), _num(l["line_amount"])))
-            for h in _rows("invoice_history.csv"):
+            for h in _rows("invoice_history.csv", self.data_dir):
                 cur = c.execute(
                     "INSERT INTO invoices (vendor_id, document_type, invoice_number, invoice_date, po_numbers, "
                     "subtotal, tax_amount, total, status, status_reason, source) VALUES (?,?,?,?,?,?,?,?,?,?,?)",

@@ -1,0 +1,39 @@
+# Kestrel Foods policy, taken from the Matching_Rules sheet of the QC pack.
+# Same engine and thresholds as backend/rules.yaml; only the policy differs:
+#   - price and PO-balance overruns are always held for a buyer, never auto-rejected
+#   - compliance failures the vendor must fix (wrong entity, wrong tax, bad arithmetic) are rejected
+#   - a changed bank account is held for a call-back rather than rejected
+
+tolerance:
+  approve_up_to_pct: 2.0
+  review_up_to_pct: null      # never reject on amount alone: every overrun goes to a buyer
+
+amounts:
+  rupee_tolerance: 1.00
+  line_tolerance: 0.50
+
+dates:
+  max_age_days: 180
+  allow_future_days: 0
+
+duplicates:
+  same_amount_window_days: 7
+
+matching:
+  line_match_score: 75
+  line_match_score_same_price: 50
+  vendor_name_score: 90
+  inferred_po_description_score: 60
+
+security:
+  hidden_text_max_font_pt: 3.0
+  hidden_text_min_lightness: 0.92
+
+severities:
+  VENDOR_UNKNOWN: reject       # R1  unapproved vendor
+  WRONG_BUYER: reject          # R2b wrong bill-to entity
+  VENDOR_MATH_ERROR: reject    # R4  arithmetic
+  TAX_MISCALCULATED: reject    # R4
+  WRONG_TAX_TYPE: reject       # R11 CGST/SGST vs IGST
+  TAX_RATE_MISMATCH: reject    # R11 rate differs from the PO
+  BANK_MISMATCH: review        # R12 verify by call-back

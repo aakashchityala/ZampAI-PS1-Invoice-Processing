@@ -21,7 +21,8 @@ NARRATOR_VERSION = "2026-11-30.2"
 VENDOR_FACING = {"VENDOR_MATH_ERROR", "TAX_MISCALCULATED", "WRONG_TAX_TYPE", "MISSING_FIELD", "WRONG_BUYER",
                  "PRICE_VARIANCE", "QUANTITY_EXCEEDS_PO", "UNPLANNED_LINE", "PO_BALANCE_EXCEEDED", "PO_NOT_FOUND",
                  "PO_NOT_IDENTIFIED", "PO_CLOSED", "DUPLICATE_EXACT", "DUPLICATE_SUSPECTED", "VENDOR_BLOCKED",
-                 "CREDIT_NOTE_UNMATCHED", "CREDIT_NOTE_AMOUNT_MISMATCH"}
+                 "CREDIT_NOTE_UNMATCHED", "CREDIT_NOTE_AMOUNT_MISMATCH", "DATE_IN_FUTURE", "DATE_TOO_OLD",
+                 "DATE_BEFORE_PO", "TAX_RATE_MISMATCH"}
 NOT_TO_VENDOR = {"PROMPT_INJECTION", "HIDDEN_TEXT", "BANK_MISMATCH", "VENDOR_GSTIN_MISMATCH", "NOT_GROUNDED"}
 
 # What the email asks the vendor to do, per finding.
@@ -44,6 +45,11 @@ ASKS = {"VENDOR_MATH_ERROR": "Please send a corrected invoice with the line amou
         "VENDOR_BLOCKED": "Please send your renewed KYC documents so we can reactivate your account with us.",
         "CREDIT_NOTE_UNMATCHED": "Please tell us which invoice this credit note is for.",
         "CREDIT_NOTE_AMOUNT_MISMATCH": "Please confirm the credit amount, or send a revised credit note.",
+        "DATE_IN_FUTURE": "Please re-issue the invoice with the correct invoice date.",
+        "DATE_TOO_OLD": "Please confirm the invoice date and why it is being billed now.",
+        "DATE_BEFORE_PO": "Please confirm the invoice date; it is earlier than our purchase order.",
+        "TAX_RATE_MISMATCH": "Please send a corrected invoice at the GST rate on our purchase order, or confirm "
+                             "the rate that applies.",
         "_": "Please reply with an explanation or a corrected document."}
 
 STATUS_WORDS = {"APPROVED": ("approv",), "NEEDS_REVIEW": ("review", "hold", "held"),

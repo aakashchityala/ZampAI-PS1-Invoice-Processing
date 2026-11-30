@@ -1,10 +1,10 @@
 """Validation, vendor and duplicate checks. All deterministic: same input, same result."""
 import re
-from datetime import date
+from datetime import date, timedelta
 
 from rapidfuzz import fuzz
 
-from .config import rule
+from .config import processing_date, rule
 from .model import StageResult
 
 GST_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -62,6 +62,16 @@ def validate(doc, buyer, page_text=None, today=None):
             st.add("MISSING_FIELD", f"{f.replace('_', ' ').capitalize()} is not printed on the document", field=f)
     if not doc.lines and not is_cn:
         st.add("MISSING_FIELD", "No line items on the document", field="lines")
+
+    # ---- date window: not in the future, not stale (the PO-date check is in PO matching)
+    if doc.invoice_date:
+        today = today or processing_date()
+        d = date.fromisoformat(doc.invoice_date)
+        if d > today + timedelta(days=rule("dates.allow_future_days")):
+            st.add("DATE_IN_FUTURE", f"Dated {d:%d %b %Y}, after today ({today:%d %b %Y})", invoice_date=doc.invoice_date)
+        elif (today - d).days > rule("dates.max_age_days"):
+            st.add("DATE_TOO_OLD", f"Dated {d:%d %b %Y}, {(today - d).days} days ago (limit "
+                                   f"{rule('dates.max_age_days')} days)", invoice_date=doc.invoice_date)
 
     for who, g in (("Vendor", doc.vendor_gstin), ("Buyer", doc.buyer_gstin)):
         if g and not gstin_valid(g):
@@ -187,6 +197,15 @@ def _loose(num):
     return re.sub(r"[^A-Z0-9]", "", s)                                      # then drop separators
 
 
+# A re-issued copy often only gains a suffix: PFMS/1182/R, INV-77-REV2, 0457 DUPLICATE. A bare trailing
+# letter needs a separator before it, so a real number like INV1234R is left alone.
+_REISSUE = re.compile(r"(?:[\s/\-_.]+(?:R|REV|REVISED|DUP|DUPLICATE|COPY)\d*|(?:REV|REVISED)\d*)$")
+
+
+def _base(num):
+    return _REISSUE.sub("", (num or "").upper().strip())
+
+
 def check_duplicates(doc, vendor_id, store):
     st = StageResult("duplicates")
     window = rule("duplicates.same_amount_window_days")
@@ -204,6 +223,11 @@ def check_duplicates(doc, vendor_id, store):
             st.add("DUPLICATE_SUSPECTED", f"{doc.invoice_number} matches earlier {e['invoice_number']} once separators "
                                           f"and leading zeros are ignored ({e['status'].lower()}, {inr(e['total'])})",
                    earlier=info, reason="number")
+            break
+        if raw and _base(raw) != raw and _loose(_base(raw)) == _loose(_base(e_raw)):
+            st.add("DUPLICATE_SUSPECTED", f"{doc.invoice_number} looks like a re-issue of earlier {e['invoice_number']} "
+                                          f"(suffix ignored; {e['status'].lower()}, {inr(e['total'])})",
+                   earlier=info, reason="reissue_suffix")
             break
         if doc.total is not None and e["total"] is not None and abs(doc.total - e["total"]) <= tol and \
                 doc.invoice_date and e["invoice_date"]:

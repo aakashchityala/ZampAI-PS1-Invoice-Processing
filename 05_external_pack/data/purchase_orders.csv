@@ -1,0 +1,21 @@
+po_number,vendor_id,po_date,department,description,currency,tax_rate_pct,subtotal,tax_amount,total,status
+PO-4500101,V002,2026-10-28,Admin,Kestrel Foods Pvt Ltd - Head Office,INR,18.0,43350,7803.0,51153.0,OPEN
+PO-4500102,V001,2026-10-20,Production,Kestrel Foods Pvt Ltd - Head Office,INR,18.0,190000,34200.0,224200.0,OPEN
+PO-4500103,V003,2026-10-25,Supply Chain,Kestrel Foods Pvt Ltd - Whitefield Warehouse,INR,18.0,236400,42552.0,278952.0,OPEN
+PO-4500104,V007,2026-10-15,Maintenance,Kestrel Foods Pvt Ltd - Head Office,INR,18.0,257600,46368.0,303968.0,OPEN
+PO-4500105,V009,2026-09-30,Marketing,Kestrel Foods Pvt Ltd - Head Office,INR,18.0,74000,13320.0,87320.0,OPEN
+PO-4500106,V006,2026-09-28,Admin,Kestrel Foods Pvt Ltd - Whitefield Warehouse,INR,18.0,142000,25560.0,167560.0,OPEN
+PO-4500107,V005,2026-10-18,Production,Kestrel Foods Pvt Ltd - Head Office,INR,5.0,370000,18500.0,388500.0,OPEN
+PO-4500108,V010,2026-10-05,Production,Kestrel Foods Pvt Ltd - Head Office,INR,5.0,320000,16000.0,336000.0,OPEN
+PO-4500110,V008,2026-10-30,IT,Kestrel Foods Pvt Ltd - Head Office,INR,18.0,398500,71730.0,470230.0,OPEN
+PO-4500111,V004,2026-10-29,IT,Kestrel Foods Pvt Ltd - Head Office,INR,18.0,97000,17460.0,114460.0,OPEN
+PO-4500112,V009,2026-11-04,Marketing,Kestrel Foods Pvt Ltd - Head Office,INR,18.0,44500,8010.0,52510.0,OPEN
+PO-4500113,V002,2026-11-02,Admin - HQ pantry,Kestrel Foods Pvt Ltd - Head Office,INR,18.0,13500,2430.0,15930.0,OPEN
+PO-4500121,V002,2026-11-03,Admin - Warehouse pantry,Kestrel Foods Pvt Ltd - Whitefield Warehouse,INR,18.0,13500,2430.0,15930.0,OPEN
+PO-4500114,V003,2026-10-30,Supply Chain,Kestrel Foods Pvt Ltd - Whitefield Warehouse,INR,18.0,100000,18000.0,118000.0,OPEN
+PO-4500115,V006,2026-10-27,Admin,Kestrel Foods Pvt Ltd - Head Office,INR,18.0,171000,30780.0,201780.0,OPEN
+PO-4500116,V001,2026-10-22,Production,Kestrel Foods Pvt Ltd - Head Office,INR,18.0,103000,18540.0,121540.0,OPEN
+PO-4500117,V008,2026-11-02,IT,Kestrel Foods Pvt Ltd - Head Office,INR,18.0,90500,16290.0,106790.0,OPEN
+PO-4500118,V010,2026-10-24,Production,Kestrel Foods Pvt Ltd - Head Office,INR,5.0,79500,3975.0,83475.0,OPEN
+PO-4500119,V007,2026-10-26,Maintenance,Kestrel Foods Pvt Ltd - Whitefield Warehouse,INR,18.0,144000,25920.0,169920.0,OPEN
+PO-4500120,V001,2026-10-12,Production,Kestrel Foods Pvt Ltd - Head Office,INR,18.0,170000,30600.0,200600.0,OPEN

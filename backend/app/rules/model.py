@@ -33,6 +33,10 @@ CODES = {
                       "Check the GSTIN on the document; it may be misread or wrong."),
     "WRONG_BUYER": (REVIEW, "Invoice is addressed to a different GSTIN",
                     "Ask the vendor to re-issue the invoice to the correct legal entity and GSTIN."),
+    "DATE_IN_FUTURE": (REVIEW, "Invoice is dated in the future",
+                       "Ask the vendor to re-issue the invoice with the correct date; it cannot be booked yet."),
+    "DATE_TOO_OLD": (REVIEW, "Invoice is older than the allowed window",
+                     "Confirm with the vendor and the requester why it is billed now, and that it was not paid before."),
     "EXTRACTION_FAILED": (REVIEW, "The document could not be read automatically",
                           "Key the invoice in manually or ask the vendor for a clearer copy."),
     "NOT_AN_INVOICE": (REVIEW, "The document is not an invoice or credit note",
@@ -61,6 +65,8 @@ CODES = {
     "PO_AMBIGUOUS": (REVIEW, "More than one PO could fit", "Pick the right PO; the candidates are listed."),
     "ALLOCATION_AMBIGUOUS": (REVIEW, "A line could belong to more than one PO",
                              "Confirm which PO each listed line belongs to."),
+    "DATE_BEFORE_PO": (REVIEW, "Invoice is dated before its purchase order",
+                       "Confirm the date with the vendor: nothing can be billed before it was ordered."),
     "PO_INFERRED": (INFO, "PO identified from vendor, amount and items", ""),
     "MULTI_PO_ALLOCATED": (INFO, "Lines allocated across several POs", ""),
     # reconciliation
@@ -71,6 +77,8 @@ CODES = {
     "TAX_INCLUSIVE_NORMALISED": (INFO, "GST-inclusive prices converted for comparison", ""),
     "PRICE_VARIANCE": (REVIEW, "Unit price is above the PO price",
                        "Ask the requester to approve the new price or the vendor to bill at the PO price."),
+    "TAX_RATE_MISMATCH": (REVIEW, "GST rate differs from the PO",
+                          "Ask the vendor for a corrected invoice at the PO's GST rate, or confirm the rate with tax."),
     "QUANTITY_EXCEEDS_PO": (REVIEW, "Quantity billed exceeds the PO quantity",
                             "Confirm the extra quantity was ordered and received."),
     "UNPLANNED_LINE": (REVIEW, "A line on the invoice is not on the PO",
@@ -86,16 +94,22 @@ CODES = {
 }
 
 
+def severity_of(code):
+    """Policy first (rules.yaml "severities"), then the built-in default."""
+    from .config import severity_override
+    return severity_override(code) or CODES[code][0]
+
+
 @dataclass
 class Finding:
     code: str
     message: str
     details: dict = field(default_factory=dict)
-    severity: str = None          # set from CODES unless overridden (e.g. a band escalates to reject)
+    severity: str = None          # from rules.yaml "severities", else CODES; a band may still escalate it
 
     def __post_init__(self):
         if self.severity is None:
-            self.severity = CODES[self.code][0]
+            self.severity = severity_of(self.code)
 
     @property
     def title(self):
@@ -143,6 +157,7 @@ def band(pct):
     from .config import rule
     if pct <= rule("tolerance.approve_up_to_pct") + 1e-9:
         return INFO
-    if pct <= rule("tolerance.review_up_to_pct") + 1e-9:
+    cap = rule("tolerance.review_up_to_pct")          # null: never reject on amount alone, always hold
+    if cap is None or pct <= cap + 1e-9:
         return REVIEW
     return REJECT

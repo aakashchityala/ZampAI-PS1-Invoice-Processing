@@ -285,8 +285,8 @@ def reset():
 
 @app.get("/api/codes")
 def codes():
-    from .rules.model import CODES
-    return {k: {"severity": v[0], "title": v[1]} for k, v in CODES.items()}
+    from .rules.model import CODES, severity_of
+    return {k: {"severity": severity_of(k), "title": v[1]} for k, v in CODES.items()}
 
 
 @app.get("/api/health")
