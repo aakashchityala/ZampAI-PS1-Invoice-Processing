@@ -157,7 +157,10 @@ async def run_events(run_id: str):
                 wait = job.release_at[sent] - time.time()      # viewer pacing only; recorded timings are real
                 if wait > 0:
                     await asyncio.sleep(wait)
-                yield f"data: {json.dumps(job.events[sent], default=str, ensure_ascii=False)}\n\n"
+                # `now`: how long the run has been going as this is sent, so the page can show true elapsed
+                # time for a running step (e.g. after coming back to a run that kept going without you).
+                e = dict(job.events[sent], now=round(time.time() - job.created, 2))
+                yield f"data: {json.dumps(e, default=str, ensure_ascii=False)}\n\n"
                 sent += 1
                 last = time.time()
             if job.done and sent >= len(job.events):

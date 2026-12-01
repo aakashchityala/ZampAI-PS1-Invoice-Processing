@@ -144,6 +144,7 @@ def _process_document(i, doc, security, page_text, buyer, store, run, emit, prov
 
     # ---- explanation: AI writes it from the facts above; checked, or the template stays
     facts = build_facts(status, doc, ordered, vend.data, buyer, {"explanation": explanation, "next_action": next_action})
+    emit({"type": "stage_started", "doc_index": i, "stage": "explanation"})
     t = time.monotonic()
     nar = narrate(facts, provider=provider, settings=settings, use_cache=use_cache)
     exp = StageResult("explanation", ms=int((time.monotonic() - t) * 1000),

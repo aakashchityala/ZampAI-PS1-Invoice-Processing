@@ -6,10 +6,15 @@ import DecisionCard from "./DecisionCard";
 import StageDetails, { Extracted } from "./StageDetails";
 import { Mark, Pill } from "./ui";
 
-const init = { fileStages: {}, docs: {}, docTypes: [], meta: null, finished: false, error: null, replayed: false, log: [] };
+const init = { fileStages: {}, docs: {}, docTypes: [], meta: null, finished: false, error: null, replayed: false, log: [],
+  base: null, started: {} };
 
-function reducer(s, e) {
+function reducer(s0, e) {
+  // `now` is the run's age when the server sent this event: base = when the run started, in this browser's
+  // clock. Elapsed times then stay true after leaving and coming back.
+  const s = typeof e.now === "number" ? { ...s0, base: Date.now() - e.now * 1000 } : s0;
   switch (e.type) {
+    case "stage_started": return { ...s, started: { ...s.started, [`${e.doc_index}:${e.stage}`]: e.t } };
     case "reset": return init;
     case "run_started": return { ...s, meta: e };
     case "replayed": return { ...s, replayed: true };
@@ -39,7 +44,13 @@ function reducer(s, e) {
 
 const HAS_DETAILS = new Set(["extraction", "reconciliation", "po_match", "security", "explanation", "intake", "vendor", "credit_note"]);
 
-function Step({ name, stage, running }) {
+function Elapsed({ since }) {
+  const [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t); }, []);
+  return <span className="num"> {Math.max(0, Math.round((Date.now() - since) / 1000))} s</span>;
+}
+
+function Step({ name, stage, running, since }) {
   const [open, setOpen] = useState(false);
   const status = stage ? (stage.skipped ? "skip" : stage.status) : running ? "running" : "pending";
   const expandable = stage && !stage.skipped && name !== "decision" && ((stage.findings?.length || 0) > 0 || HAS_DETAILS.has(name));
@@ -54,7 +65,7 @@ function Step({ name, stage, running }) {
         <span className={`font-bold ${status === "pending" ? "text-white/35" : "text-white"}`}>{STAGE_LABEL[name] || name}</span>
         <span className="ml-auto text-xs text-white/35 num">{stage ? ms(stage.ms) : ""}</span>
       </div>
-      {(stage || running) && <div className={`text-[13px] ${tone}`}>{stage ? summary : "Working on it…"}</div>}
+      {(stage || running) && <div className={`text-[13px] ${tone}`}>{stage ? summary : <>Working on it…{since ? <Elapsed since={since} /> : null}</>}</div>}
       {expandable && (
         <button className="mt-0.5 text-[13px] font-semibold text-[#a99ff7] hover:underline" onClick={() => setOpen(!open)}>{open ? "Hide details" : "Show details"}</button>
       )}
@@ -63,11 +74,12 @@ function Step({ name, stage, running }) {
   );
 }
 
-function Steps({ names, stages, active }) {
+function Steps({ names, stages, active, base, started = {}, idx = 0 }) {
   const firstMissing = names.findIndex((n) => !stages[n]);
+  const since = (n) => (base != null && started[`${idx}:${n}`] != null ? base + started[`${idx}:${n}`] * 1000 : null);
   return (
     <ol className="relative before:absolute before:bottom-3 before:left-3 before:top-3 before:w-px before:bg-white/10">
-      {names.map((n, i) => <Step key={n} name={n} stage={stages[n]} running={active && i === firstMissing} />)}
+      {names.map((n, i) => <Step key={n} name={n} stage={stages[n]} running={active && i === firstMissing} since={since(n)} />)}
     </ol>
   );
 }
@@ -108,7 +120,7 @@ export default function RunView({ runId, live, onFinished, onBack }) {
           </div>
           <div className="ml-auto flex items-center gap-2">
             {run?.documents?.map((d) => <Pill key={d.doc_index} status={d.decision} big />)}
-            {active && <span className="flex items-center gap-2 rounded-full bg-brand-soft px-3 py-1 text-sm font-semibold text-brand"><Loader2 size={14} className="animate-spin" /> Processing</span>}
+            {active && <span className="flex items-center gap-2 rounded-full bg-brand-soft px-3 py-1 text-sm font-semibold text-brand"><Loader2 size={14} className="animate-spin" /> Processing{s.base != null && <Elapsed since={s.base} />}</span>}
           </div>
         </div>
         {run?.documents?.some((d) => d.security_hold) && (
@@ -149,7 +161,7 @@ export default function RunView({ runId, live, onFinished, onBack }) {
 
           {tab === "steps" && (
             <div className="space-y-6">
-              <Steps names={FILE_STAGES} stages={s.fileStages} active={active} />
+              <Steps names={FILE_STAGES} stages={s.fileStages} active={active} base={s.base} started={s.started} />
               {docTypes.map((t, i) => {
                 const idx = i + 1;
                 const names = DOC_STAGES[t] || DOC_STAGES.invoice;
@@ -158,7 +170,7 @@ export default function RunView({ runId, live, onFinished, onBack }) {
                     <div className="mb-3 text-xs font-bold uppercase tracking-wider text-white/45">
                       {t === "credit_note" ? "Credit note" : "Invoice"} {extracted[i]?.invoice_number}
                     </div>
-                    <Steps names={names} stages={s.docs[idx] || {}} active={active && fileDone && idx === currentDoc} />
+                    <Steps names={names} stages={s.docs[idx] || {}} active={active && fileDone && idx === currentDoc} base={s.base} started={s.started} idx={idx} />
                   </div>
                 );
               })}

@@ -58,5 +58,15 @@ def test_coming_back_mid_run_only_waits_for_the_rest(client):
         time.sleep(0.01)
     total = job.release_at[-1] - job.created                # how long a viewer who stayed would watch
     time.sleep(total / 2)                                   # away for half of it
-    _, took = watch(c, run_id)
+    events, took = watch(c, run_id)
     assert took < total * 0.75                              # only the remaining half, give or take
+    # Each event says how old the run is, so the page shows true elapsed time, not time since it reopened.
+    assert events[0]["type"] == "run_started" and events[0]["now"] >= total / 2
+
+
+def test_slow_ai_steps_say_when_they_started(client):
+    c, api = client
+    run_id = c.post("/api/runs", data={"sample": "headline/01_happy_path_greenleaf.pdf"}).json()["run_id"]
+    events, _ = watch(c, run_id)
+    started = [(e["stage"], e["doc_index"]) for e in events if e["type"] == "stage_started"]
+    assert started == [("extraction", 0), ("explanation", 1)]
