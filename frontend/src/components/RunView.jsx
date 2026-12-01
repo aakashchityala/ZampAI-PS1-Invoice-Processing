@@ -147,7 +147,7 @@ export default function RunView({ runId, live, onFinished, onBack }) {
         </div>
       </div>
 
-      <aside className="w-full shrink-0 bg-panel text-white lg:sticky lg:top-[61px] lg:h-[calc(100vh-61px)] lg:w-[440px] lg:overflow-y-auto">
+      <aside className="w-full shrink-0 bg-panel text-white lg:sticky lg:top-[61px] lg:h-[calc(100vh-61px)] lg:w-[500px] lg:overflow-y-auto">
         <div className="sticky top-0 z-10 bg-panel px-6 pt-5">
           <div className="flex gap-1 rounded-xl bg-white/5 p-1">
             {[["result", "Result"], ["steps", "Steps"], ["extracted", "Extracted"]].map(([k, l]) => (
