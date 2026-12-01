@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, Mail, Sparkles } from "lucide-react";
+import { Check, Copy, Loader2, Mail, Send, Sparkles } from "lucide-react";
 import { api } from "../api";
 import { DECISION, codeSeverity, inr } from "../format";
 import { Issue, Pill } from "./ui";
@@ -7,12 +7,36 @@ import { Issue, Pill } from "./ui";
 function VendorEmail({ runId, doc }) {
   const [copied, setCopied] = useState(false);
   const [sent, setSent] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [err, setErr] = useState("");
+  const [mail, setMail] = useState(null);                 // {send, to}: real sending is configured on the server
+  const [notice, setNotice] = useState(null);             // short-lived confirmation: {text, fading}
+  useEffect(() => { api.health().then((h) => setMail(h.email || null)).catch(() => {}); }, []);
+  // Already sent earlier (e.g. reopened from the dashboard): no send button.
+  useEffect(() => {
+    api.documents().then((all) => {
+      if (all.some((d) => d.run_id === runId && d.doc_index === doc.doc_index && d.email_sent_at)) setSent(true);
+    }).catch(() => {});
+  }, [runId, doc.doc_index]);
+  useEffect(() => {
+    if (!notice || notice.fading) return;
+    const fade = setTimeout(() => setNotice((n) => n && { ...n, fading: true }), 2500);
+    const gone = setTimeout(() => setNotice(null), 3000);
+    return () => { clearTimeout(fade); clearTimeout(gone); };
+  }, [notice?.text]);                                       // eslint-disable-line react-hooks/exhaustive-deps
+  const done = (text) => { setSent(true); setNotice({ text, fading: false }); };
   const e = doc.vendor_email;
   const copy = async () => {
     await navigator.clipboard.writeText(`To: ${doc.vendor_email_to}\nSubject: ${e.subject}\n\n${e.body}`);
     setCopied(true); setTimeout(() => setCopied(false), 1500);
   };
-  const markSent = async () => { await api.emailSent(runId, doc.doc_index, doc.vendor_email_to, e.subject); setSent(true); };
+  const markSent = async () => { await api.emailSent(runId, doc.doc_index, doc.vendor_email_to, e.subject); done("Marked as sent"); };
+  const send = async () => {
+    setErr(""); setSending(true);
+    try { const r = await api.sendEmail(runId, doc.doc_index); done(`Email sent to ${r.delivered_to}`); }
+    catch (x) { if (/already sent/i.test(x.message)) setSent(true); else setErr(x.message); }
+    finally { setSending(false); }
+  };
   return (
     <div className="mt-6">
       <div className="mb-2 flex items-center gap-2 text-sm font-bold"><Mail size={15} className="text-[#a99ff7]" /> Email to vendor</div>
@@ -25,9 +49,25 @@ function VendorEmail({ runId, doc }) {
       </div>
       <div className="mt-2 flex gap-2">
         <button className="btn-dark flex-1" onClick={copy}>{copied ? <Check size={15} /> : <Copy size={15} />}{copied ? "Copied" : "Copy"}</button>
-        <button className="btn-primary flex-1" onClick={markSent} disabled={sent}>{sent ? "Marked as sent" : "Mark as sent"}</button>
+        {!sent && (mail?.send ? (
+          <button className="btn-primary flex-1" onClick={send} disabled={sending}>
+            {sending ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
+            {sending ? "Sending…" : "Send email"}
+          </button>
+        ) : (
+          <button className="btn-primary flex-1" onClick={markSent}>Mark as sent</button>
+        ))}
       </div>
-      <p className="mt-1.5 text-xs text-white/40">Address from the vendor master, never from the invoice.</p>
+      {notice && (
+        <div role="status" className={`mt-2 flex items-center gap-2 rounded-lg bg-emerald-500/15 px-3 py-2 text-sm font-semibold text-emerald-300 transition-opacity duration-500 ${notice.fading ? "opacity-0" : "opacity-100"}`}>
+          <Check size={15} /> {notice.text}
+        </div>
+      )}
+      {err && <p className="mt-1.5 text-xs text-rose-300">{err}</p>}
+      <p className="mt-1.5 text-xs text-white/40">
+        Address from the vendor master, never from the invoice.
+        {mail?.send && ` Demo: delivered to ${mail.to} instead of the vendor.`}
+      </p>
     </div>
   );
 }

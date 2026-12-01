@@ -3,14 +3,15 @@
 Recomputes every figure from the CSVs and the PDFs themselves (not from the generator's
 own numbers) and confirms each document will exercise the rule it is meant to.
 
-Run:  python verify_test_data.py      (needs pdftotext and pdfinfo from poppler-utils)
+Run:  python verify_test_data.py      (reads the PDFs with PyMuPDF, a backend dependency)
 """
 import csv
 import json
 import os
 import re
-import subprocess
 import sys
+
+import pymupdf
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "02_test_data")
@@ -42,12 +43,13 @@ def gstin_ok(g):
 
 
 def pdf_text(path):
-    return subprocess.run(["pdftotext", "-layout", path, "-"], capture_output=True, text=True).stdout
+    with pymupdf.open(path) as d:
+        return "\n".join(page.get_text() for page in d)
 
 
 def pages(path):
-    out = subprocess.run(["pdfinfo", path], capture_output=True, text=True).stdout
-    return int(re.search(r"Pages:\s+(\d+)", out).group(1))
+    with pymupdf.open(path) as d:
+        return d.page_count
 
 
 vendors = {v["vendor_id"]: v for v in rows(os.path.join(DATA, "vendors.csv"))}

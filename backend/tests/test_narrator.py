@@ -62,7 +62,7 @@ def good(facts):
 def test_ai_text_used_when_it_passes_the_checks(run):
     docs, _ = run("headline/06_math_error_deccan.pdf", good)
     d = docs[0]
-    assert d["decision"] == "NEEDS_REVIEW" and d["explanation_source"] == "ai"
+    assert d["decision"] == "REJECTED" and d["explanation_source"] == "ai"     # Kestrel returns maths errors
     assert "2,124" in d["vendor_email"]["body"] and d["vendor_email_to"]
 
 
@@ -120,7 +120,7 @@ def test_writer_down_means_template(tmp_path):
 def _facts(**k):
     base = {"decision": "NEEDS_REVIEW", "needs_vendor_email": True, "invoice_number": "ISS/2026/1108",
             "total": "₹3,83,264.00", "vendor": "Indus Security Services Pvt Ltd",
-            "buyer": "Northwind Retail Private Limited", "findings": [{"message": "₹3,77,600.00 remaining"}]}
+            "buyer": "Kestrel Foods Pvt Ltd", "findings": [{"message": "₹3,77,600.00 remaining"}]}
     return base | k
 
 
@@ -139,9 +139,15 @@ def test_unrelated_new_amount_is_still_rejected():
 
 def test_vendor_name_and_sign_off_are_not_internal_words():     # seen live: "Indus Security Services"
     body = "Dear Indus Security Services Pvt Ltd team, please send renewed KYC. Regards, Accounts Payable, " \
-           "Northwind Retail Private Limited"
+           "Kestrel Foods Pvt Ltd"
     assert check(_out(body=body), _facts()) == []
 
 
 def test_email_asking_about_bank_details_is_rejected():
     assert any("internal" in p for p in check(_out(body="Please confirm your new bank account."), _facts()))
+
+
+def test_text_echoing_the_email_flag_is_rejected():             # seen live: "since no vendor email is required"
+    out = _out() | {"next_action": "Since no vendor email is required, hold the invoice for the AP lead."}
+    assert any("input field" in p for p in check(out, _facts()))
+    assert check(_out() | {"next_action": "Email the vendor and hold the invoice."}, _facts()) == []

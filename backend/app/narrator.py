@@ -15,7 +15,7 @@ from .extraction.extractor import parse_json
 from .extraction.providers import ProviderError, make_provider
 from .rules.checks import inr
 
-NARRATOR_VERSION = "2026-11-30.2"
+NARRATOR_VERSION = "2026-12-01.1"
 
 # Findings the vendor can fix or must answer. Security, bank and internal findings are not emailed.
 VENDOR_FACING = {"VENDOR_MATH_ERROR", "TAX_MISCALCULATED", "WRONG_TAX_TYPE", "MISSING_FIELD", "WRONG_BUYER",
@@ -67,11 +67,13 @@ Rules:
    "on hold for review", "rejected", "applied as a credit"). Never write internal codes such as NEEDS_REVIEW
    or VENDOR_UNKNOWN; describe the problem instead. Then the reasons, most serious
    first, with the specific figures. No headings, no bullet points.
-3. next_action: one sentence telling the AP clerk what to do now.
+3. next_action: one sentence telling the AP clerk what to do now, as a direct instruction ("Hold the invoice
+   and ...", "Release it for payment."). Never mention the input fields or flags you were given (for example
+   whether a vendor email is needed); just say what to do.
 4. vendor_email: only if needs_vendor_email is true; otherwise leave subject and body empty. A polite, specific
    email from the AP team to the vendor asking for what is needed (a corrected invoice, a credit note, an
-   explanation). Mention only the vendor_issues, and ask for exactly what what_to_ask_vendor says. Never mention security checks, hidden text, bank details or
-   internal holds. Sign off as "Accounts Payable, <buyer name>". No placeholders in square brackets.
+   explanation). Mention only the vendor_issues, and ask for exactly what what_to_ask_vendor says. Never mention
+   security checks, hidden text, bank details or internal holds. Sign off as "Accounts Payable, <buyer name>". No placeholders in square brackets.
 Reply with JSON only."""
 
 SCHEMA = {"title": "Narration", "type": "object", "additionalProperties": False,
@@ -119,6 +121,11 @@ def derived(nums):
 INTERNAL = re.compile(r"hidden text|hidden content|security (check|scan|hold|review|flag)|prompt|injection|"
                       r"automated (system|processing)|bank (detail|account|change)|account (number|no\b)|ifsc|"
                       r"internal (check|control|review)|fraud", re.I)
+
+# The writer echoing its own inputs back ("since no vendor email is required ...").
+LEAKED_INPUT = re.compile(r"needs_vendor_email|vendor_issues|what_to_ask_vendor|template_|"
+                          r"(no|a) vendor email is (not )?(required|needed)|"
+                          r"(vendor )?email (is|was) (not )?(required|needed)", re.I)
 
 
 def _without_names(text, facts):
@@ -180,6 +187,8 @@ def check(text_out, facts):
             problems.append(f"contradicts the decision (\"{phrase}\")")
     if re.search(r"\b[A-Z]+(?:_[A-Z]+)+\b", text_out["explanation"] + " " + text_out["vendor_email"]["body"]):
         problems.append("internal code in the text")
+    if LEAKED_INPUT.search(text_out["explanation"] + " " + text_out["next_action"]):
+        problems.append("text repeats an input field instead of plain wording")
     if not text_out["explanation"].strip() or not text_out["next_action"].strip():
         problems.append("empty explanation or next action")
     email = text_out["vendor_email"]

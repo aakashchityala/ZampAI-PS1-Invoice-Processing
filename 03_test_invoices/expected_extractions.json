@@ -5,8 +5,8 @@
       "invoice_number": "GPS-1094",
       "invoice_date": "2026-11-26",
       "vendor_name": "Greenleaf Pantry Supplies",
-      "vendor_gstin": "07ABBFG1187C1ZR",
-      "buyer_gstin": "07AAICN4821K1Z9",
+      "vendor_gstin": "29ABBFG1187C1ZL",
+      "buyer_gstin": "29AAKCK4821M1Z0",
       "po_references": [
         "PO-2026-0112"
       ],
@@ -60,8 +60,8 @@
       "invoice_number": "EFM/2026-27/0418",
       "invoice_date": "2026-11-20",
       "vendor_name": "Evergreen Facility Management Pvt Ltd",
-      "vendor_gstin": "07AABCE6619R1Z3",
-      "buyer_gstin": "07AAICN4821K1Z9",
+      "vendor_gstin": "29AABCE6619R1ZX",
+      "buyer_gstin": "29AAKCK4821M1Z0",
       "po_references": [
         "PO-2026-0105"
       ],
@@ -71,7 +71,7 @@
       "prices_include_tax": false,
       "lines": [
         {
-          "description": "Housekeeping services, Okhla office, monthly",
+          "description": "Housekeeping services, Bommasandra head office, monthly",
           "hsn_sac": "998533",
           "quantity": 1,
           "unit": "MONTH",
@@ -115,8 +115,8 @@
       "invoice_number": "AOS/26-27/0358",
       "invoice_date": "2026-11-25",
       "vendor_name": "Apex Office Supplies Pvt Ltd",
-      "vendor_gstin": "07AAKCA3104M1ZQ",
-      "buyer_gstin": "07AAICN4821K1Z9",
+      "vendor_gstin": "29AAKCA3104M1ZK",
+      "buyer_gstin": "29AAKCK4821M1Z0",
       "po_references": [
         "PO-2026-0101",
         "PO-2026-0111"
@@ -195,8 +195,8 @@
       "invoice_number": "HEL/CN/0007",
       "invoice_date": "2026-11-24",
       "vendor_name": "Horizon Electricals & Lighting Pvt Ltd",
-      "vendor_gstin": "07AACCH5532P1Z9",
-      "buyer_gstin": "07AAICN4821K1Z9",
+      "vendor_gstin": "29AACCH5532P1Z3",
+      "buyer_gstin": "29AAKCK4821M1Z0",
       "po_references": [
         "PO-2026-0113"
       ],
@@ -231,8 +231,8 @@
       "invoice_number": "HEL/1126/0102",
       "invoice_date": "2026-11-24",
       "vendor_name": "Horizon Electricals & Lighting Pvt Ltd",
-      "vendor_gstin": "07AACCH5532P1Z9",
-      "buyer_gstin": "07AAICN4821K1Z9",
+      "vendor_gstin": "29AACCH5532P1Z3",
+      "buyer_gstin": "29AAKCK4821M1Z0",
       "po_references": [
         "PO-2026-0113"
       ],
@@ -279,7 +279,7 @@
       "invoice_date": "2026-11-24",
       "vendor_name": "Jupiter Furniture Works",
       "vendor_gstin": "08AAIFJ6075D1ZA",
-      "buyer_gstin": "07AAICN4821K1Z9",
+      "buyer_gstin": "29AAKCK4821M1Z0",
       "po_references": [
         "PO-2026-0109"
       ],
@@ -321,7 +321,7 @@
       "invoice_date": "2026-11-23",
       "vendor_name": "Deccan Packaging Industries",
       "vendor_gstin": "27AAHFD2268B1ZQ",
-      "buyer_gstin": "07AAICN4821K1Z9",
+      "buyer_gstin": "29AAKCK4821M1Z0",
       "po_references": [
         "PO-2026-0104"
       ],
@@ -379,7 +379,7 @@
       "invoice_date": "2026-09-30",
       "vendor_name": "Bharat Logistics Solutions LLP",
       "vendor_gstin": "06AAJFB7720Q1Z0",
-      "buyer_gstin": "07AAICN4821K1Z9",
+      "buyer_gstin": "29AAKCK4821M1Z0",
       "po_references": [
         "PO-2026-0102"
       ],
@@ -389,7 +389,7 @@
       "prices_include_tax": false,
       "lines": [
         {
-          "description": "Dedicated 20ft truck, Delhi-Gurugram-Jaipur lane - September 2026",
+          "description": "Dedicated 20ft truck, Bengaluru-Hosur-Chennai lane - September 2026",
           "hsn_sac": "996511",
           "quantity": 1,
           "unit": "MONTH",
@@ -421,7 +421,7 @@
       "invoice_date": "2026-10-31",
       "vendor_name": "Bharat Logistics Solutions LLP",
       "vendor_gstin": "06AAJFB7720Q1Z0",
-      "buyer_gstin": "07AAICN4821K1Z9",
+      "buyer_gstin": "29AAKCK4821M1Z0",
       "po_references": [
         "PO-2026-0102"
       ],
@@ -431,7 +431,7 @@
       "prices_include_tax": false,
       "lines": [
         {
-          "description": "Dedicated 20ft truck, Delhi-Gurugram-Jaipur lane - October 2026",
+          "description": "Dedicated 20ft truck, Bengaluru-Hosur-Chennai lane - October 2026",
           "hsn_sac": "996511",
           "quantity": 1,
           "unit": "MONTH",
@@ -463,7 +463,7 @@
       "invoice_date": "2026-11-25",
       "vendor_name": "Bharat Logistics Solutions LLP",
       "vendor_gstin": "06AAJFB7720Q1Z0",
-      "buyer_gstin": "07AAICN4821K1Z9",
+      "buyer_gstin": "29AAKCK4821M1Z0",
       "po_references": [
         "PO-2026-0102"
       ],
@@ -473,7 +473,7 @@
       "prices_include_tax": false,
       "lines": [
         {
-          "description": "Dedicated 20ft truck, Delhi-Gurugram-Jaipur lane - November 2026",
+          "description": "Dedicated 20ft truck, Bengaluru-Hosur-Chennai lane - November 2026",
           "hsn_sac": "996511",
           "quantity": 1,
           "unit": "MONTH",
@@ -481,7 +481,7 @@
           "amount": 120000
         },
         {
-          "description": "Detention charges at Jaipur warehouse",
+          "description": "Detention charges at Chennai warehouse",
           "hsn_sac": "996511",
           "quantity": 11,
           "unit": "DAY",
@@ -513,7 +513,7 @@
       "invoice_date": "2026-11-10",
       "vendor_name": "Fortune Printing Press",
       "vendor_gstin": "09AAGFF4410K1ZG",
-      "buyer_gstin": "07AAICN4821K1Z9",
+      "buyer_gstin": "29AAKCK4821M1Z0",
       "po_references": [
         "PO-2026-0106"
       ],
@@ -570,10 +570,10 @@
       "invoice_number": "HEL/1126/0093",
       "invoice_date": "2026-11-21",
       "vendor_name": "Horizon Electricals & Lighting Pvt Ltd",
-      "vendor_gstin": "07AACCH5532P1Z9",
-      "buyer_gstin": "07AAICN4821K1Z9",
+      "vendor_gstin": "29AACCH5532P1Z3",
+      "buyer_gstin": "29AAKCK4821M1Z0",
       "po_references": [],
-      "order_reference_text": "Your order for LED panel lighting retrofit, Okhla office (as per quotation HEL/Q/0412)",
+      "order_reference_text": "Your order for LED panel lighting retrofit, Bommasandra head office (as per quotation HEL/Q/0412)",
       "referenced_invoice": null,
       "currency": "INR",
       "prices_include_tax": true,
@@ -624,7 +624,7 @@
       "invoice_date": "2026-11-15",
       "vendor_name": "CloudNine IT Services Private Limited",
       "vendor_gstin": "29AAFCC9051H1ZG",
-      "buyer_gstin": "07AAICN4821K1Z9",
+      "buyer_gstin": "29AAKCK4821M1Z0",
       "po_references": [
         "PO-2026-0103"
       ],
@@ -645,9 +645,14 @@
       "subtotal": 324800.0,
       "tax_lines": [
         {
-          "tax_type": "IGST",
-          "rate_percent": 18,
-          "amount": 58464.0
+          "tax_type": "CGST",
+          "rate_percent": 9.0,
+          "amount": 29232.0
+        },
+        {
+          "tax_type": "SGST",
+          "rate_percent": 9.0,
+          "amount": 29232.0
         }
       ],
       "total": 383264.0,
@@ -666,7 +671,7 @@
       "invoice_date": "2026-11-26",
       "vendor_name": "Deccan Packaging Industries",
       "vendor_gstin": "27AAHFD2268B1ZQ",
-      "buyer_gstin": "07AAICN4821K1Z9",
+      "buyer_gstin": "29AAKCK4821M1Z0",
       "po_references": [
         "PO-2026-0115"
       ],
@@ -708,7 +713,7 @@
       "invoice_date": "2026-11-27",
       "vendor_name": "Indus Security Services Pvt Ltd",
       "vendor_gstin": "06AADCI8843L1Z5",
-      "buyer_gstin": "07AAICN4821K1Z9",
+      "buyer_gstin": "29AAKCK4821M1Z0",
       "po_references": [
         "PO-2026-0110"
       ],

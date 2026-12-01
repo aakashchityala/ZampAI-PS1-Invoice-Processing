@@ -19,22 +19,26 @@ function UploadCard({ onFile, busy }) {
   );
 }
 
-export default function ProcessPage({ openRun, onChange }) {
-  const [runId, setRunId] = useState(openRun?.id || null);
-  const [live, setLive] = useState(!!openRun?.live);
+// The run on screen lives in App (`current`), not here, so it survives switching to another tab and back:
+// coming back to a run still processing reconnects to its live stream, which replays every stage so far.
+export default function ProcessPage({ current, setCurrent, onChange }) {
+  const runId = current?.id || null;
+  // Fixed per run: flipping it when the run finishes would make RunView reload and jump tabs.
+  const [live, setLive] = useState(!!current?.live);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  useEffect(() => { if (openRun) { setRunId(openRun.id); setLive(!!openRun.live); } }, [openRun]);
+  useEffect(() => { setLive(!!current?.live); }, [runId]);           // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = async (fn) => {
     setErr(""); setBusy(true);
-    try { const r = await fn(); setLive(true); setRunId(r.run_id); }
-    catch (x) { setErr(x.message); setBusy(false); }
+    try { const r = await fn(); setCurrent({ id: r.run_id, live: true }); }
+    catch (x) { setErr(x.message); }
+    finally { setBusy(false); }
   };
 
   if (runId) {
-    return <RunView runId={runId} live={live} onBack={() => { setRunId(null); setBusy(false); window.location.hash = "#/process"; }}
-      onFinished={() => { setBusy(false); onChange?.(); }} />;
+    return <RunView runId={runId} live={live} onBack={() => { setCurrent(null); window.location.hash = "#/process"; }}
+      onFinished={() => { setCurrent((c) => (c?.id === runId ? { ...c, live: false } : c)); onChange?.(); }} />;
   }
 
   return (

@@ -25,6 +25,7 @@ export const api = {
   startSample: (sample) => { const f = new FormData(); f.append("sample", sample); return req("/api/runs", { method: "POST", body: f }); },
   upload: (file) => { const f = new FormData(); f.append("file", file); return req("/api/runs", { method: "POST", body: f }); },
   review: (invoiceId, action, note) => req(`/api/documents/${invoiceId}/review`, json({ action, note })),
+  sendEmail: (runId, i) => req(`/api/runs/${runId}/documents/${i}/send-email`, { method: "POST" }),
   emailSent: (runId, i, to_address, subject) => req(`/api/runs/${runId}/documents/${i}/email-sent`, json({ to_address, subject })),
   events: (id, onEvent, onEnd) => {
     const es = new EventSource(`${BASE}/api/runs/${id}/events`);

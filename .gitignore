@@ -235,3 +235,4 @@ day4_run.txt
 *.db-shm
 *.db-wal
 backend/.data/
+**/.DS_Store

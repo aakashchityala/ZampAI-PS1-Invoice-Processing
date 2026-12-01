@@ -15,13 +15,17 @@ data and the policy file change, never the code.
 
 ## Run it in the app (real extraction with Claude)
 
+Kestrel is the app's only buyer: `04_scripts/seed_data.py` merges this pack's `data/` into the app's vendor
+master (`02_test_data/`), and `backend/rules.yaml` is this policy. So the normal server runs these invoices
+and the test invoices in `03_test_invoices/` side by side:
+
 ```bash
-DATA_DIR=05_external_pack/data RULES_FILE=05_external_pack/rules.yaml DB_PATH=.data/kestrel.db \
 PROCESSING_DATE=2026-11-30 python -m uvicorn app.api:app --app-dir backend --port 8000
 ```
 
 Then upload the PDFs from `invoices/` in order (INV_01 to INV_20). `PROCESSING_DATE` matches the pack's
-processing date, so the date checks give the answer key's results.
+processing date, so the date checks give the answer key's results. This folder itself is kept exactly as
+received, so the offline test below still runs on the pack's own data and policy only.
 
 ## Offline test
 

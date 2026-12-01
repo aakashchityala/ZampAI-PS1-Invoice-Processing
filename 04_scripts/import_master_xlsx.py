@@ -4,7 +4,8 @@
 
 Expects sheets Vendor_Master, PO_Header, PO_Lines and Invoice_History (the layout of the Kestrel Foods
 QC pack), and reads the buyer's name and GSTIN from its README sheet unless --buyer-name/--buyer-gstin
-are given. Then run the app on that data:  DATA_DIR=05_external_pack/data  (see 05_external_pack/README.md)
+are given. 04_scripts/seed_data.py then merges 05_external_pack/data into the app's vendor master
+(02_test_data), so the normal server runs on it (see 05_external_pack/README.md).
 
 PO totals are recomputed from the PO lines, so a workbook whose header formulas were never calculated
 still loads. Vendors marked Active become APPROVED; anything else is kept as a block reason.

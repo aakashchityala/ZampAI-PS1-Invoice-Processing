@@ -6,7 +6,7 @@
     python 04_scripts/run_external_pack.py --only 07 14 # just some invoices (history-dependent ones may differ)
 
 Uses its own database (.data/kestrel_eval.db, reset on every run), Kestrel's data and rules, and the
-pack's processing date, so it never touches the Northwind demo. Prints a scorecard, checks the key
+pack's processing date, so it never touches the demo database. Prints a scorecard, checks the key
 fields Claude extracted, and saves a report to reports/.
 """
 import argparse

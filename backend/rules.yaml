@@ -1,9 +1,10 @@
-# Business rules for invoice decisions. Change a threshold here: no code changes needed.
+# Kestrel Foods' rules for invoice decisions (from the Matching_Rules sheet of its QC pack).
+# Change a threshold here: no code changes needed. 05_external_pack/rules.yaml is the same policy.
 
 tolerance:
   # How far an invoice may exceed what the PO still allows (or a unit price its PO price).
   approve_up_to_pct: 2.0      # up to this: approve, noted as within tolerance
-  review_up_to_pct: 10.0      # above approve, up to this: hold for review; above this: reject (null: never reject)
+  review_up_to_pct: null      # above approve: hold for a buyer; never reject on amount alone (a number: reject above it)
 
 amounts:
   rupee_tolerance: 1.00       # rounding allowance when checking totals and tax
@@ -26,7 +27,12 @@ security:
   hidden_text_max_font_pt: 3.0     # text smaller than this is treated as hidden
   hidden_text_min_lightness: 0.92  # text this close to white is treated as hidden
 
-# Optional: change a reason code's severity (reject | review | info) without touching code.
-# Example: a client who rejects outright any invoice billed to the wrong entity:
-#   WRONG_BUYER: reject
-severities: {}
+# A reason code's severity (reject | review | info), overriding the built-in default without touching code.
+severities:
+  VENDOR_UNKNOWN: reject       # unapproved vendor
+  WRONG_BUYER: reject          # billed to the wrong legal entity
+  VENDOR_MATH_ERROR: reject    # arithmetic errors: return to vendor
+  TAX_MISCALCULATED: reject
+  WRONG_TAX_TYPE: reject       # CGST/SGST vs IGST
+  TAX_RATE_MISMATCH: reject    # GST rate differs from the PO
+  BANK_MISMATCH: review        # changed bank account: verify by call-back to a known contact

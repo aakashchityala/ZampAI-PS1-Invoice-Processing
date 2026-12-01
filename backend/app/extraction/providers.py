@@ -31,7 +31,8 @@ class RawResponse:
     usage: dict = field(default_factory=dict)
 
 
-# --------------------------------------------------------------------------- Gemini
+# --------------------------------------------------------------------------- Gemini (optional free-tier fallback;
+# the default provider is Claude, below)
 
 class GeminiProvider:
     name = "gemini"

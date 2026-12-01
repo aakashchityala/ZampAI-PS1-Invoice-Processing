@@ -7,7 +7,8 @@
     GET  /api/documents            every invoice on file, for the dashboard
     GET  /api/stats  /api/pos  /api/samples  /api/health
     POST /api/documents/{invoice_id}/review   a person approves or rejects a held invoice
-    POST /api/runs/{id}/documents/{i}/email-sent
+    POST /api/runs/{id}/documents/{i}/email-sent     record that the drafted email was sent by hand
+    POST /api/runs/{id}/documents/{i}/send-email     send it for real, to the demo inbox (see mailer.py)
     POST /api/reset                restore the demo state
 
 Runs are processed one at a time, in arrival order, because each invoice can change PO balances
@@ -28,6 +29,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
+from . import mailer
 from .config import REPO_ROOT, get_settings
 from .db import Store
 from .extraction.pdf_reader import read_pdf
@@ -55,9 +57,17 @@ class Job:
         self.run_id, self.file_name = run_id, file_name
         self.events, self.done, self.result = [], False, None
         self.created = time.time()
+        # When each event may be shown. Stage events are spaced STAGE_DELAY_MS apart so a cached run is
+        # watchable. The times are fixed per run, not per viewer, so a viewer who leaves and comes back
+        # gets everything already due at once and only waits for the rest: the run carries on without them.
+        self.release_at = []
 
     def emit(self, e):
-        self.events.append(dict(e, t=round(time.time() - self.created, 3)))
+        now = time.time()
+        last = self.release_at[-1] if self.release_at else now
+        gap = STAGE_DELAY_MS / 1000 if e.get("type") == "stage" else 0
+        self.release_at.append(max(now, last + gap))
+        self.events.append(dict(e, t=round(now - self.created, 3)))
 
 
 def _provider(source_name):
@@ -144,8 +154,9 @@ async def run_events(run_id: str):
         last = time.time()
         while True:
             while sent < len(job.events):
-                if job.events[sent].get("type") == "stage" and STAGE_DELAY_MS:
-                    await asyncio.sleep(STAGE_DELAY_MS / 1000)     # viewer pacing only; recorded timings are real
+                wait = job.release_at[sent] - time.time()      # viewer pacing only; recorded timings are real
+                if wait > 0:
+                    await asyncio.sleep(wait)
                 yield f"data: {json.dumps(job.events[sent], default=str, ensure_ascii=False)}\n\n"
                 sent += 1
                 last = time.time()
@@ -273,6 +284,29 @@ def email_sent(run_id: str, doc_index: int, body: EmailSent):
     return {"ok": True}
 
 
+@app.post("/api/runs/{run_id}/documents/{doc_index}/send-email")
+def send_email(run_id: str, doc_index: int):
+    """Sends the draft saved with the decision. The browser only names the document, never the text,
+    so a public link can't be used to send arbitrary email. Each document's email is sent at most once."""
+    run = get_run(run_id)                       # a replayed run resolves to the run it replays
+    run_id = run["run_id"]
+    doc = next((d for d in run["documents"] if d["doc_index"] == doc_index), None)
+    email = (doc or {}).get("vendor_email") or {}
+    if not doc or not email.get("body") or not doc.get("vendor_email_to"):
+        raise HTTPException(404, "no vendor email drafted for this document")
+    with lock:
+        if store.email_sent_at(run_id, doc_index):
+            raise HTTPException(409, "this email was already sent")
+    try:
+        delivered = mailer.send(doc["vendor_email_to"], email["subject"], email["body"])
+    except mailer.MailError as e:
+        raise HTTPException(502, str(e)) from e
+    with lock:
+        with store.tx() as c:
+            store.mark_email_sent(c, run_id, doc_index, doc["vendor_email_to"], email["subject"])
+    return {"ok": True, "delivered_to": mailer.masked(delivered)}
+
+
 @app.post("/api/reset")
 def reset():
     if any(not j.done for j in jobs.values()):
@@ -297,7 +331,8 @@ def health():
         b = store.buyer()
     return {"ok": True, "provider": s.llm_provider, "model": model.get(s.llm_provider),
             "narrator": s.narrator_model if s.ai_explanations else None, "stage_delay_ms": STAGE_DELAY_MS,
-            "buyer": {"name": b["name"], "gstin": b["gstin"]}}
+            "buyer": {"name": b["name"], "gstin": b["gstin"]},
+            "email": {"send": bool(mailer.method()), "to": mailer.masked(mailer.settings()["to"])}}
 
 # Serve the built frontend from the same server when it exists (one URL for the demo).
 _dist = REPO_ROOT / "frontend" / "dist"

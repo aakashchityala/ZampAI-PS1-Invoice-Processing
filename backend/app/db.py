@@ -215,6 +215,11 @@ class Store:
         c.execute("INSERT INTO reviews (invoice_id, action, note, reviewer, previous_status) VALUES (?,?,?,?,?)",
                   (invoice_id, action, note, reviewer, previous_status))
 
+    def email_sent_at(self, run_id, doc_index):
+        r = self.conn.execute("SELECT sent_at FROM vendor_emails WHERE run_id=? AND doc_index=?",
+                              (run_id, doc_index)).fetchone()
+        return r[0] if r else None
+
     def mark_email_sent(self, c, run_id, doc_index, to_address, subject):
         c.execute("INSERT OR REPLACE INTO vendor_emails (run_id, doc_index, to_address, subject) VALUES (?,?,?,?)",
                   (run_id, doc_index, to_address, subject))

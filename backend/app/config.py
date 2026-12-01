@@ -20,7 +20,7 @@ def _list(value):
 
 @dataclass
 class Settings:
-    llm_provider: str = field(default_factory=lambda: os.getenv("LLM_PROVIDER", "gemini").strip().lower())
+    llm_provider: str = field(default_factory=lambda: os.getenv("LLM_PROVIDER", "anthropic").strip().lower())
     gemini_api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", "").strip())
     # Tried in order: if a model is unavailable or out of free quota, the next one is used.
     gemini_models: list = field(default_factory=lambda: _list(os.getenv("GEMINI_MODELS", DEFAULT_GEMINI_MODELS)))

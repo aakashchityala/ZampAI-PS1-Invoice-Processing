@@ -2,14 +2,14 @@ po_number,line_no,item_code,description,hsn_sac,qty,uom,unit_price,line_amount
 PO-2026-0101,1,OS-A4-80,A4 copier paper 80 GSM (500 sheets/ream),4802,80,REAM,285.00,22800.00
 PO-2026-0101,2,OS-TNR-26A,"Toner cartridge, HP 26A compatible",8443,12,NOS,3450.00,41400.00
 PO-2026-0101,3,OS-STK-01,"Stationery kit (pens, notepads, folders)",4820,40,KIT,520.00,20800.00
-PO-2026-0102,1,LG-DTL-M,"Dedicated 20ft truck, monthly contract, Delhi-Gurugram-Jaipur lane",996511,3,MONTH,120000.00,360000.00
+PO-2026-0102,1,LG-DTL-M,"Dedicated 20ft truck, monthly contract, Bengaluru-Hosur-Chennai lane",996511,3,MONTH,120000.00,360000.00
 PO-2026-0103,1,IT-AMC-NW,"Network AMC, annual (switches, Wi-Fi, LAN)",998713,1,LOT,180000.00,180000.00
 PO-2026-0103,2,IT-FW-SUB,"Firewall subscription renewal, 1 year",998713,1,LOT,95000.00,95000.00
 PO-2026-0103,3,IT-ONS-V,On-site engineer support visit,998713,10,VISIT,4500.00,45000.00
 PO-2026-0104,1,PK-BOX-3P,"Corrugated box 3-ply, 18x12x10 in",4819,5000,NOS,18.50,92500.00
 PO-2026-0104,2,PK-BUB-50,"Bubble wrap roll, 1m x 50m",3920,60,ROLL,850.00,51000.00
 PO-2026-0104,3,PK-TAPE-B,"BOPP packing tape, 48mm x 65m",3919,400,NOS,45.00,18000.00
-PO-2026-0105,1,FM-HK-M,"Housekeeping services, Okhla office, monthly",998533,1,MONTH,210000.00,210000.00
+PO-2026-0105,1,FM-HK-M,"Housekeeping services, Bommasandra head office, monthly",998533,1,MONTH,210000.00,210000.00
 PO-2026-0105,2,FM-PC-M,"Pest control treatment, monthly",998531,1,MONTH,18000.00,18000.00
 PO-2026-0106,1,PR-BRO-A4,"A4 tri-fold brochure, 170 GSM, 4-colour",4911,20000,NOS,6.20,124000.00
 PO-2026-0106,2,PR-VC-100,"Visiting cards, box of 100",4911,100,BOX,350.00,35000.00
@@ -27,3 +27,40 @@ PO-2026-0112,2,PT-SNK-LOT,"Packaged snacks, monthly lot",1905,1,LOT,24000.00,240
 PO-2026-0113,1,EL-DG-WIR,"DG set wiring, changeover panel upgrade",995461,1,LOT,88000.00,88000.00
 PO-2026-0114,1,IT-LAP-14,"14-inch laptop, i7, 16GB, 512GB SSD",8471,10,NOS,62000.00,620000.00
 PO-2026-0115,1,PK-STR-23,"Stretch film roll, 23 micron, 500mm",3920,200,ROLL,380.00,76000.00
+PO-4500101,1,OF-1001,A4 copier paper 75 GSM (500 sheets/ream),4802,50,Ream,285,14250
+PO-4500101,2,OF-1002,Laser toner cartridge 88A compatible,8443,6,Nos,3450,20700
+PO-4500101,3,OF-1003,"Box file, lever arch, FC size",4820,200,Nos,42,8400
+PO-4500102,1,PK-2001,"Stretch wrap film 23 micron, 500 mm roll",3920,120,Roll,1150,138000
+PO-4500102,2,PK-2002,"Wooden pallet 1200 x 1000 mm, heat treated",4415,80,Nos,650,52000
+PO-4500103,1,LG-3001,Reefer truck trip Bengaluru-Chennai (-18C),9965,12,Trip,18500,222000
+PO-4500103,2,LG-3002,Loading / unloading charges per trip,9967,12,Trip,1200,14400
+PO-4500104,1,EL-4001,"Copper cable 4 sq mm FRLS, 90 m coil",8544,20,Coil,6200,124000
+PO-4500104,2,EL-4002,MCB 63A 4-pole C-curve,8536,40,Nos,1450,58000
+PO-4500104,3,EL-4003,Distribution board 12-way TPN,8537,4,Nos,18900,75600
+PO-4500105,1,PR-5001,"Product labels 100 x 70 mm, BOPP, 4-colour",4821,50000,Nos,1.2,60000
+PO-4500105,2,PR-5002,Printing plates (one-time),8442,4,Set,3500,14000
+PO-4500106,1,FM-6001,Deep cleaning - Whitefield warehouse (Oct 2026),9985,1,Lot,142000,142000
+PO-4500107,1,RM-7001,"Refined wheat flour (maida), 50 kg bag",1101,200,Bag,1850,370000
+PO-4500108,1,RM-8001,"Black pepper whole, 550 GL, bulk",0904,500,Kg,640,320000
+PO-4500110,1,IT-1001,"Laptop 14in, i5 / 16 GB / 512 GB SSD",8471,5,Nos,68500,342500
+PO-4500110,2,IT-1002,Monitor 24in IPS FHD,8528,5,Nos,11200,56000
+PO-4500111,1,CL-1101,Managed cloud hosting - Nov 2026,9983,1,Month,85000,85000
+PO-4500111,2,CL-1102,Backup & DR service - Nov 2026,9983,1,Month,12000,12000
+PO-4500112,1,PR-5101,"Shelf-talkers, 300 GSM art card, die-cut",4911,2000,Nos,14,28000
+PO-4500112,2,PR-5102,"Posters A2, 170 GSM gloss",4911,300,Nos,55,16500
+PO-4500113,1,OF-1101,Paper cups 200 ml (pack of 100),4823,60,Pack,145,8700
+PO-4500113,2,OF-1102,Tissue napkins (pack of 100),4818,80,Pack,60,4800
+PO-4500121,1,OF-1101,Paper cups 200 ml (pack of 100),4823,60,Pack,145,8700
+PO-4500121,2,OF-1102,Tissue napkins (pack of 100),4818,80,Pack,60,4800
+PO-4500114,1,LG-3101,"Cold storage rental, per pallet - Nov 2026",9967,40,Pallet,2500,100000
+PO-4500115,1,FM-6101,Housekeeping staff - Nov 2026,9985,4,Person-month,22000,88000
+PO-4500115,2,FM-6102,Security guards - Nov 2026,9985,3,Person-month,24500,73500
+PO-4500115,3,FM-6103,Pest control service - Nov 2026,9985,1,Visit,9500,9500
+PO-4500116,1,PK-2101,Corrugated box 3-ply 400x300x250 mm,4819,3000,Nos,28,84000
+PO-4500116,2,PK-2102,"BOPP tape 48 mm x 65 m, brown",3919,200,Roll,95,19000
+PO-4500117,1,IT-1101,"USB-C docking station, dual display",8471,10,Nos,7800,78000
+PO-4500117,2,IT-1102,Wireless keyboard + mouse combo,8471,10,Nos,1250,12500
+PO-4500118,1,RM-8101,"Turmeric fingers, Rajapuri, bulk",0910,200,Kg,165,33000
+PO-4500118,2,RM-8102,"Cumin seeds, Singapore quality, bulk",0909,150,Kg,310,46500
+PO-4500119,1,EL-4101,"LED high-bay light 150 W, IP65",9405,30,Nos,4800,144000
+PO-4500120,1,PK-2201,Shipper carton 5-ply 600x400x400 mm,4819,5000,Nos,34,170000

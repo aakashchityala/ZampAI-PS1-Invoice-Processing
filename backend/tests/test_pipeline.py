@@ -67,20 +67,21 @@ def test_split_billing_depends_on_earlier_invoices(env):
     assert "PO_BALANCE_EXCEEDED" not in alone["codes"]
 
 
-def test_split_series_in_order_rejects_the_third(env):
+def test_split_series_in_order_holds_the_third(env):
     store, run = env
     run("regression/R1_split_part1_sep.pdf")
     run("regression/R2_split_part2_oct.pdf")
     third = run("regression/R3_split_part3_overbilled.pdf")["documents"][0]
-    assert third["decision"] == "REJECTED" and "PO_BALANCE_EXCEEDED" in third["codes"]
-    assert store.po("PO-2026-0102")["remaining"] == pytest.approx(141600.0)   # the rejected one consumed nothing
+    # Kestrel's policy never rejects on amount alone: the overrun goes to a buyer.
+    assert third["decision"] == "NEEDS_REVIEW" and "PO_BALANCE_EXCEEDED" in third["codes"]
+    assert store.po("PO-2026-0102")["remaining"] == pytest.approx(141600.0)   # the held one consumed nothing
 
 
 def test_correction_pack_cancels_the_held_invoice_then_approves_the_revision(env):
     store, run = env
     docs = run("headline/04_correction_pack_horizon.pdf")["documents"]
     assert [d["decision"] for d in docs] == ["CREDIT_APPLIED", "APPROVED"]
-    assert store.find_invoice("V008", "HEL/1126/0081")["status"] == "CANCELLED"
+    assert store.find_invoice("V108", "HEL/1126/0081")["status"] == "CANCELLED"
     assert store.po("PO-2026-0113")["remaining"] == pytest.approx(0.0)
 
 

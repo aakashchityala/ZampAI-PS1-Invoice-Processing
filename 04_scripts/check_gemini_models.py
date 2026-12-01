@@ -1,4 +1,7 @@
-"""Benchmark every Gemini Flash model your key can see on one real invoice, then recommend the
+"""Optional: only needed if you run extraction on the Gemini free tier (LLM_PROVIDER=gemini) instead of
+the default, Claude.
+
+Benchmark every Gemini Flash model your key can see on one real invoice, then recommend the
 order to put in GEMINI_MODELS in your .env.
 
     python 04_scripts/check_gemini_models.py               # the happy-path invoice
