@@ -78,3 +78,46 @@ def test_new_vendor_then_po_then_invoice_is_approved(client, tmp_path):
     doc = run["documents"][0]
     assert doc["decision"] == "APPROVED", doc["codes"]
     assert store.po(po["po_number"])["consumed"] == f["total"]       # it used up part of the new PO
+
+
+def test_close_needs_a_reason_and_holds_later_invoices(client, tmp_path):
+    c, api = client
+    assert c.post("/api/pos/PO-2026-0101/close", json={}).status_code == 400
+    r = c.post("/api/pos/PO-2026-0101/close", json={"note": "Order cancelled by Admin"})
+    assert r.status_code == 200 and r.json()["status"] == "CLOSED"
+    assert c.post("/api/pos/PO-2026-0101/close", json={"note": "again"}).status_code == 409
+    assert all(p["po_number"] != "PO-2026-0101" for p in api.store.open_pos_for_vendor("V101"))   # out of Link a PO
+    listed = next(p for p in c.get("/api/pos").json() if p["po_number"] == "PO-2026-0101")
+    assert listed["last_change"]["action"] == "close" and listed["last_change"]["note"] == "Order cancelled by Admin"
+    assert c.post("/api/pos/PO-2026-0101/reopen", json={"note": "Closed by mistake"}).json()["status"] == "OPEN"
+
+
+def test_delete_only_an_unused_po(client):
+    c, _ = client
+    po = c.post("/api/pos", json=PO).json()
+    used = c.delete("/api/pos/PO-2026-0106")                 # has an approved invoice in the history
+    assert used.status_code == 409 and "Close it instead" in used.json()["detail"]
+    assert c.delete(f"/api/pos/{po['po_number']}").json()["ok"]
+    assert all(p["po_number"] != po["po_number"] for p in c.get("/api/pos").json())
+
+
+def test_a_po_is_closed_when_an_approval_uses_up_its_budget(client):
+    from app import samples
+    c, api = client
+    small = c.post("/api/pos", json={**PO, "po_date": "2026-11-20", "lines": [PO["lines"][1]]}).json()   # 2 drums
+    spec = {"invoice_number": "AOS/26-27/0999", "po_number": small["po_number"], "invoice_days_ago": "1",
+            "qty": "2", "unit_price": "6100", "tax_charged": "", "bank_account_on_invoice": ""}
+    store = api.store
+    v = store.vendor("V101")
+    f = samples._fields(spec, v, store.po(small["po_number"]), small["lines"][0], store.buyer(), samples.processing_date())
+    from app.pipeline import process_file
+    import tempfile
+    pdf = Path(tempfile.mkdtemp()) / "full.pdf"
+    samples._pdf(pdf, f, v, store.buyer(), 30, hidden=False)
+    run = process_file(pdf, store=store, provider=samples.SampleProvider({pdf.name: [f]}), settings=api.SETTINGS,
+                       use_cache=False, source_name=pdf.name)
+    assert run["documents"][0]["decision"] == "APPROVED"
+    after = store.po(small["po_number"])
+    assert after["status"] == "CLOSED" and after["remaining"] == 0
+    assert store.po_changes(small["po_number"])[0]["action"] == "auto_close"
+    assert c.post(f"/api/pos/{small['po_number']}/reopen", json={"note": "more needed"}).status_code == 409

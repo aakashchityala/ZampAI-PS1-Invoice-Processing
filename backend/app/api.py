@@ -10,6 +10,8 @@
     PUT  /api/vendors/{id}         edit (GSTIN fixed; bank changes need a verification note)
     DELETE /api/vendors/{id}       only with no invoices or POs; otherwise block it
     GET  /api/vendors/{id}/changes the change log
+    POST /api/pos/{po}/close|reopen  with a reason (POs are never edited)
+    DELETE /api/pos/{po}           only if no invoice uses or quotes it; otherwise close it
     GET  /api/pos/new              next PO number         POST /api/pos       raise a PO (validated, see purchase_orders.py)
     POST /api/documents/{invoice_id}/review   a person approves or rejects a held invoice
     GET  /api/documents/{invoice_id}/po-candidates   open POs a held invoice could belong to
@@ -400,6 +402,61 @@ def add_po(body: dict):
         out = store.po(po["po_number"])
         out["vendor_name"] = store.vendor(po["vendor_id"])["legal_name"]
         return out
+
+
+class POAction(BaseModel):
+    note: str = ""
+    changed_by: str = "AP reviewer"
+
+
+@app.post("/api/pos/{po_number}/close")
+def close_po(po_number: str, body: POAction):
+    return _set_po_status(po_number, "CLOSED", body)
+
+
+@app.post("/api/pos/{po_number}/reopen")
+def reopen_po(po_number: str, body: POAction):
+    return _set_po_status(po_number, "OPEN", body)
+
+
+def _set_po_status(po_number, status, body):
+    """POs are closed or reopened, never edited: the PO is what procurement approved, and invoices must fit it."""
+    note = body.note.strip()
+    if len(note) < 3:
+        raise HTTPException(400, "say why, so the change is auditable")
+    with lock:
+        po = store.po(po_number)
+        if not po:
+            raise HTTPException(404, "PO not found")
+        if po["status"] == status:
+            raise HTTPException(409, f"{po['po_number']} is already {status.lower()}")
+        if status == "OPEN" and po["remaining"] <= 0.5:
+            raise HTTPException(409, f"{po['po_number']} is fully billed; raise a new PO instead of reopening it")
+        with store.tx() as c:
+            store.set_po_status(c, po["po_number"], status, note, body.changed_by)
+        return store.po(po["po_number"])
+
+
+@app.delete("/api/pos/{po_number}")
+def delete_po(po_number: str):
+    """Only a PO raised by mistake: no invoice of any status uses or quotes it. Otherwise close it."""
+    with lock:
+        po = store.po(po_number)
+        if not po:
+            raise HTTPException(404, "PO not found")
+        n = store.po_usage(po["po_number"])
+        if n:
+            raise HTTPException(409, f"{po['po_number']} has {n} invoice{'' if n == 1 else 's'} against it, so deleting "
+                                     "it would break the audit trail. Close it instead.")
+        with store.tx() as c:
+            store.delete_po(c, po["po_number"])
+    return {"ok": True}
+
+
+@app.get("/api/pos/{po_number}/changes")
+def po_changes(po_number: str):
+    with lock:
+        return {"usage": store.po_usage(po_number), "changes": store.po_changes(po_number)}
 
 
 @app.get("/api/vendors")

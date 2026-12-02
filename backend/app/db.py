@@ -50,6 +50,8 @@ CREATE TABLE IF NOT EXISTS reviews (
 CREATE TABLE IF NOT EXISTS vendor_changes (
   vendor_id TEXT, field TEXT, old_value TEXT, new_value TEXT, note TEXT, changed_by TEXT,
   changed_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS po_changes (
+  po_number TEXT, action TEXT, note TEXT, changed_by TEXT, changed_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS vendor_emails (
   run_id TEXT, doc_index INTEGER, to_address TEXT, subject TEXT, sent_at TEXT DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (run_id, doc_index));
@@ -99,7 +101,7 @@ class Store:
         """Load master data and invoice history from the data folder (a clean, known demo state)."""
         with self.tx() as c:
             for t in ("buyer", "vendors", "purchase_orders", "po_lines", "invoices", "allocations", "runs",
-                      "run_stages", "reviews", "vendor_emails", "vendor_changes"):
+                      "run_stages", "reviews", "vendor_emails", "vendor_changes", "po_changes"):
                 c.execute(f"DELETE FROM {t}")
             b = _rows("buyer.csv", self.data_dir)[0]
             c.execute("INSERT INTO buyer VALUES (?,?,?,?,?)", (b["gstin"], b["name"], b["address"], b["state"],
@@ -274,6 +276,9 @@ class Store:
         for n in nums:
             p = self.po(n)
             p["vendor_name"] = (self.vendor(p["vendor_id"]) or {}).get("legal_name")
+            last = self.conn.execute("SELECT action, note, changed_at FROM po_changes WHERE po_number=? "
+                                     "ORDER BY rowid DESC LIMIT 1", (n,)).fetchone()
+            p["last_change"] = dict(last) if last else None
             out.append(p)
         return out
 
@@ -303,10 +308,50 @@ class Store:
              "pipeline", run_id, doc_index))
         for po_number, amount in allocations.items():
             c.execute("INSERT INTO allocations VALUES (?,?,?)", (cur.lastrowid, po_number, round(amount, 2)))
+        if status in CONSUMING:
+            self.auto_close(c, allocations)
         return cur.lastrowid
 
     def set_invoice_status(self, c, invoice_id, status, reason):
         c.execute("UPDATE invoices SET status=?, status_reason=? WHERE invoice_id=?", (status, reason, invoice_id))
+        if status in CONSUMING:
+            self.auto_close(c, [r[0] for r in c.execute("SELECT po_number FROM allocations WHERE invoice_id=?",
+                                                         (invoice_id,))])
+
+    # ------------------------------------------------------------------ PO lifecycle
+
+    def auto_close(self, c, po_numbers):
+        """A PO whose budget an approval has used up is closed, as an ERP would: nothing more can be billed to it.
+        Only on a new approval; seeded data is left as loaded."""
+        for n in set(po_numbers):
+            p = self.po(n)
+            if p and p["status"] == "OPEN" and p["remaining"] <= 0.5:
+                c.execute("UPDATE purchase_orders SET status='CLOSED' WHERE po_number=?", (n,))
+                self.log_po(c, n, "auto_close", "Fully billed", "system")
+
+    def set_po_status(self, c, po_number, status, note, by):
+        c.execute("UPDATE purchase_orders SET status=? WHERE po_number=?", (status, po_number))
+        self.log_po(c, po_number, "close" if status == "CLOSED" else "reopen", note, by)
+
+    def log_po(self, c, po_number, action, note, by):
+        c.execute("INSERT INTO po_changes (po_number, action, note, changed_by) VALUES (?,?,?,?)",
+                  (po_number, action, note, by))
+
+    def po_usage(self, po_number):
+        """Invoices of any status that use or quote this PO (rejected and held ones too)."""
+        return self.conn.execute(
+            "SELECT COUNT(DISTINCT i.invoice_id) FROM invoices i LEFT JOIN allocations a ON a.invoice_id=i.invoice_id "
+            "WHERE upper(a.po_number)=upper(?) OR (';' || upper(i.po_numbers) || ';') LIKE '%;' || upper(?) || ';%'",
+            (po_number, po_number)).fetchone()[0]
+
+    def delete_po(self, c, po_number):
+        c.execute("DELETE FROM po_lines WHERE po_number=?", (po_number,))
+        c.execute("DELETE FROM purchase_orders WHERE po_number=?", (po_number,))
+        c.execute("DELETE FROM po_changes WHERE po_number=?", (po_number,))
+
+    def po_changes(self, po_number):
+        return [dict(r) for r in self.conn.execute(
+            "SELECT * FROM po_changes WHERE po_number=? ORDER BY rowid DESC", (po_number,))]
 
     def save_run(self, c, run):
         c.execute("INSERT OR REPLACE INTO runs VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (
