@@ -121,3 +121,26 @@ def test_a_po_is_closed_when_an_approval_uses_up_its_budget(client):
     assert after["status"] == "CLOSED" and after["remaining"] == 0
     assert store.po_changes(small["po_number"])[0]["action"] == "auto_close"
     assert c.post(f"/api/pos/{small['po_number']}/reopen", json={"note": "more needed"}).status_code == 409
+
+
+def test_edit_a_po_before_any_invoice_and_it_is_logged(client):
+    c, api = client
+    po = c.post("/api/pos", json=PO).json()                       # dated today, as in the demo slip
+    lines = [{**PO["lines"][0], "unit_price": 2540}, PO["lines"][1]]
+    assert "note" in c.put(f"/api/pos/{po['po_number']}", json={**PO, "lines": lines}).json()["detail"]["fields"]
+    r = c.put(f"/api/pos/{po['po_number']}", json={**PO, "po_date": "2026-11-28", "lines": lines,
+                                                   "note": "Agreed by phone on 28 Nov; rate typed wrong"})
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["po_date"] == "2026-11-28" and out["lines"][0]["unit_price"] == 2540 and out["total"] == 50362.4
+    assert out["po_number"] == po["po_number"]                    # the number never changes
+    log = api.store.po_changes(po["po_number"])[0]
+    assert log["action"] == "edit" and "date 2026-12-02 → 2026-11-28" in log["note"] and "line 1 rate 2450 → 2540" in log["note"]
+
+
+def test_a_po_is_frozen_once_an_invoice_is_against_it(client):
+    c, _ = client
+    r = c.put("/api/pos/PO-2026-0106", json={**PO, "vendor_id": "V106", "note": "raise it"})    # has history
+    assert r.status_code == 409 and "Close it and raise a new PO" in r.json()["detail"]
+    listed = {p["po_number"]: p["invoice_count"] for p in c.get("/api/pos").json()}
+    assert listed["PO-2026-0106"] > 0

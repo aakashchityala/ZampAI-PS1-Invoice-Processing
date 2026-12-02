@@ -30,6 +30,7 @@ export const api = {
   closePo: (n, note) => req(`/api/pos/${encodeURIComponent(n)}/close`, json({ note })),
   reopenPo: (n, note) => req(`/api/pos/${encodeURIComponent(n)}/reopen`, json({ note })),
   deletePo: (n) => req(`/api/pos/${encodeURIComponent(n)}`, { method: "DELETE" }),
+  editPo: (n, po) => req(`/api/pos/${encodeURIComponent(n)}`, { ...json(po), method: "PUT" }),
   addVendor: (v) => req("/api/vendors", json(v)),
   editVendor: (id, v) => req(`/api/vendors/${id}`, { ...json(v), method: "PUT" }),
   deleteVendor: (id) => req(`/api/vendors/${id}`, { method: "DELETE" }),

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Trash2, X } from "lucide-react";
+import { Pencil, Plus, Trash2, X } from "lucide-react";
 import { api } from "../api";
 import { inr } from "../format";
 import { Card } from "./ui";
@@ -15,18 +15,24 @@ function Err({ e }) {
   return e ? <span className="text-xs text-rose-600">{e}</span> : null;
 }
 
-export default function AddPurchaseOrder({ onAdded, onClose }) {
+// editing: an existing PO (only offered while no invoice uses or quotes it). Its number stays; a reason is required.
+export default function AddPurchaseOrder({ onAdded, onClose, editing }) {
   const [vendors, setVendors] = useState([]);
   const [meta, setMeta] = useState(null);
-  const [form, setForm] = useState({ vendor_id: "", po_number: "", po_date: "", department: "", description: "", tax_rate_pct: "18" });
-  const [lines, setLines] = useState([{ ...LINE }]);
+  const [form, setForm] = useState(editing
+    ? { vendor_id: editing.vendor_id, po_number: editing.po_number, po_date: editing.po_date, department: editing.department || "",
+        description: editing.description || "", tax_rate_pct: String(editing.tax_rate_pct ?? 18), note: "" }
+    : { vendor_id: "", po_number: "", po_date: "", department: "", description: "", tax_rate_pct: "18" });
+  const [lines, setLines] = useState(editing
+    ? editing.lines.map((l) => ({ description: l.description, hsn_sac: l.hsn_sac, qty: String(l.qty), uom: l.uom, unit_price: String(l.unit_price), item_code: l.item_code }))
+    : [{ ...LINE }]);
   const [errors, setErrors] = useState({});
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     api.vendors().then((v) => setVendors(v.filter((x) => x.status === "APPROVED")));
-    api.newPo().then((m) => { setMeta(m); setForm((f) => ({ ...f, po_number: m.po_number, po_date: m.today })); });
+    api.newPo().then((m) => { setMeta(m); if (!editing) setForm((f) => ({ ...f, po_number: m.po_number, po_date: m.today })); });
   }, []);
 
   const set = (k, v) => { setForm((f) => ({ ...f, [k]: v })); setErrors((e) => ({ ...e, [k]: undefined })); setMsg(""); };
@@ -41,16 +47,18 @@ export default function AddPurchaseOrder({ onAdded, onClose }) {
 
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setMsg("");
-    try { onAdded(await api.addPo({ ...form, lines })); }
+    try { onAdded(await (editing ? api.editPo(editing.po_number, { ...form, lines }) : api.addPo({ ...form, lines }))); }
     catch (x) { setErrors(x.fields || {}); setMsg(x.message); }
     finally { setBusy(false); }
   };
   const field = (k) => `field w-full ${errors[k] ? "border-rose-400 focus:border-rose-500" : ""}`;
 
   return (
-    <Card title="Raise a purchase order" icon={Plus} aside={<button type="button" className="rounded-lg p-1.5 text-muted hover:bg-page hover:text-ink" onClick={onClose} aria-label="Close"><X size={18} /></button>}>
+    <Card title={editing ? `Edit ${editing.po_number}` : "Raise a purchase order"} icon={editing ? Pencil : Plus} aside={<button type="button" className="rounded-lg p-1.5 text-muted hover:bg-page hover:text-ink" onClick={onClose} aria-label="Close"><X size={18} /></button>}>
       <form onSubmit={submit} className="space-y-5 px-5 pb-5 pt-2">
-        <p className="-mt-1 text-[13px] text-muted">In production, POs come from procurement (the ERP). Invoices are then matched against them.</p>
+        <p className="-mt-1 text-[13px] text-muted">{editing
+          ? "No invoice has been checked against this PO yet, so it can still be corrected. Once one is, it is locked."
+          : "In production, POs come from procurement (the ERP). Invoices are then matched against them."}</p>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <label className="flex flex-col gap-1 sm:col-span-2">
             <span className="text-xs font-semibold text-muted">Vendor</span>
@@ -62,7 +70,7 @@ export default function AddPurchaseOrder({ onAdded, onClose }) {
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs font-semibold text-muted">PO number</span>
-            <input className={field("po_number")} value={form.po_number} onChange={(e) => set("po_number", e.target.value)} />
+            <input className={`${field("po_number")} ${editing ? "cursor-not-allowed bg-page text-muted" : ""}`} value={form.po_number} readOnly={!!editing} onChange={(e) => set("po_number", e.target.value)} />
             <Err e={errors.po_number} />
           </label>
           <label className="flex flex-col gap-1">
@@ -120,7 +128,15 @@ export default function AddPurchaseOrder({ onAdded, onClose }) {
 
         <div className="flex flex-wrap items-end justify-between gap-4 border-t border-line pt-4">
           <div className="flex flex-wrap items-center gap-3">
-            <button className="btn-primary" disabled={busy}>{busy ? "Checking…" : "Raise PO"}</button>
+            {editing && (
+              <div className="w-full">
+                <span className="mb-1 block text-xs font-semibold text-muted">Why the change (kept in the record)</span>
+                <input className={`field w-full ${errors.note ? "border-rose-400" : ""}`} placeholder="What was wrong, e.g. Order agreed by phone on 28 Nov; rate typed wrong"
+                  value={form.note} onChange={(e) => set("note", e.target.value)} />
+                <Err e={errors.note} />
+              </div>
+            )}
+            <button className="btn-primary" disabled={busy}>{busy ? "Checking…" : editing ? "Save changes" : "Raise PO"}</button>
             <button type="button" className="btn-plain" onClick={onClose}>Cancel</button>
             {msg && <span className="text-sm text-rose-600">{msg}</span>}
           </div>

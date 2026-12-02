@@ -279,6 +279,7 @@ class Store:
             last = self.conn.execute("SELECT action, note, changed_at FROM po_changes WHERE po_number=? "
                                      "ORDER BY rowid DESC LIMIT 1", (n,)).fetchone()
             p["last_change"] = dict(last) if last else None
+            p["invoice_count"] = self.po_usage(n)
             out.append(p)
         return out
 
@@ -343,6 +344,17 @@ class Store:
             "SELECT COUNT(DISTINCT i.invoice_id) FROM invoices i LEFT JOIN allocations a ON a.invoice_id=i.invoice_id "
             "WHERE upper(a.po_number)=upper(?) OR (';' || upper(i.po_numbers) || ';') LIKE '%;' || upper(?) || ';%'",
             (po_number, po_number)).fetchone()[0]
+
+    def replace_po(self, c, po, lines):
+        c.execute("UPDATE purchase_orders SET vendor_id=?, po_date=?, department=?, description=?, tax_rate_pct=?, "
+                  "subtotal=?, tax_amount=?, total=? WHERE po_number=?",
+                  (po["vendor_id"], po["po_date"], po["department"], po["description"], po["tax_rate_pct"],
+                   po["subtotal"], po["tax_amount"], po["total"], po["po_number"]))
+        c.execute("DELETE FROM po_lines WHERE po_number=?", (po["po_number"],))
+        for l in lines:
+            c.execute("INSERT INTO po_lines VALUES (?,?,?,?,?,?,?,?,?)", (
+                po["po_number"], l["line_no"], l["item_code"], l["description"], l["hsn_sac"], l["qty"], l["uom"],
+                l["unit_price"], l["line_amount"]))
 
     def delete_po(self, c, po_number):
         c.execute("DELETE FROM po_lines WHERE po_number=?", (po_number,))

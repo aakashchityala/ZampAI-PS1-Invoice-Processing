@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ClipboardList, Lock, LockOpen, Plus, Trash2 } from "lucide-react";
+import { ClipboardList, Lock, LockOpen, Pencil, Plus, Trash2 } from "lucide-react";
 import { api } from "../api";
 import { inr } from "../format";
 import AddPurchaseOrder from "./AddPurchaseOrder";
@@ -8,6 +8,7 @@ import { Card, Table } from "./ui";
 export default function PurchaseOrders({ refreshKey }) {
   const [pos, setPos] = useState([]);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(null);
   const [added, setAdded] = useState(null);
   const [act, setAct] = useState(null);                 // { kind: "close" | "reopen" | "delete", po, note, error }
   const [notice, setNotice] = useState("");
@@ -27,6 +28,8 @@ export default function PurchaseOrders({ refreshKey }) {
   useEffect(() => { if (!added) return; const t = setTimeout(() => setAdded(null), 5000); return () => clearTimeout(t); }, [added]);
   return (
     <div className="space-y-6">
+    {editing && <AddPurchaseOrder key={editing.po_number} editing={editing} onClose={() => setEditing(null)}
+      onAdded={(po) => { setEditing(null); setNotice(`Saved ${po.po_number}: ${po.changed.join("; ")}.`); load(); }} />}
     {adding && <AddPurchaseOrder onClose={() => setAdding(false)} onAdded={(po) => { setAdding(false); setAdded(po); load().then(() => setTimeout(() => document.querySelector(".po-just-added")?.scrollIntoView({ behavior: "smooth", block: "center" }), 50)); }} />}
     {notice && <div className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">✓ {notice}</div>}
     {act && (
@@ -84,6 +87,10 @@ export default function PurchaseOrders({ refreshKey }) {
         { key: "status", label: "Status", render: (r) => <><span title={r.last_change ? `${r.last_change.action === "auto_close" ? "Closed automatically" : r.last_change.action === "close" ? "Closed" : "Reopened"}: ${r.last_change.note}` : undefined} className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${r.status === "OPEN" ? "bg-brand-soft text-brand" : "bg-slate-100 text-slate-500"}`}>{r.status === "OPEN" ? "Open" : "Closed"}</span>{r.status !== "OPEN" && r.last_change && <div className="mt-1 max-w-[180px] text-xs text-muted">{r.last_change.action === "auto_close" ? "Fully billed" : r.last_change.note}</div>}</> },
         { key: "actions", label: "", render: (r) => (
           <div className="flex justify-end gap-1">
+            <button className="rounded-lg p-1.5 text-muted transition enabled:hover:bg-page enabled:hover:text-brand disabled:cursor-not-allowed disabled:opacity-30"
+              disabled={r.invoice_count > 0} aria-label={`Edit ${r.po_number}`}
+              title={r.invoice_count > 0 ? `Locked: ${r.invoice_count} invoice${r.invoice_count === 1 ? "" : "s"} against it. Close it and raise a new PO instead.` : "Edit (no invoice against it yet)"}
+              onClick={() => { setAct(null); setAdding(false); setEditing(r); window.scrollTo({ top: 0, behavior: "smooth" }); }}><Pencil size={16} /></button>
             {r.status === "OPEN"
               ? <button className="rounded-lg p-1.5 text-muted transition hover:bg-page hover:text-ink" title="Close PO" aria-label={`Close ${r.po_number}`} onClick={() => start("close", r)}><Lock size={16} /></button>
               : <button className="rounded-lg p-1.5 text-muted transition hover:bg-page hover:text-ink" title="Reopen PO" aria-label={`Reopen ${r.po_number}`} onClick={() => start("reopen", r)}><LockOpen size={16} /></button>}

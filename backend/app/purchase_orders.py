@@ -33,8 +33,9 @@ def next_number(existing, today=None):
     return f"PO-{year}-{max(nums, default=0) + 1:04d}"
 
 
-def clean(raw, store):
-    """Return (po row, line rows) to save, or raise POError listing every problem at once."""
+def clean(raw, store, editing=None):
+    """Return (po row, line rows) to save, or raise POError listing every problem at once.
+    editing: the number of the PO being edited (its number stays; everything else is checked as new)."""
     e = {}
     today = processing_date()
     existing = [r[0] for r in store.conn.execute("SELECT po_number FROM purchase_orders")]
@@ -45,8 +46,10 @@ def clean(raw, store):
     elif vendor["status"] != "APPROVED":
         e["vendor_id"] = f"{vendor['legal_name']} is blocked: {vendor['status_reason'] or 'no reason given'}"
 
-    number = str(raw.get("po_number") or "").strip().upper() or next_number(existing, today)
-    if not re.fullmatch(r"[A-Z0-9][A-Z0-9/-]{3,24}", number):
+    number = editing or str(raw.get("po_number") or "").strip().upper() or next_number(existing, today)
+    if editing:
+        pass
+    elif not re.fullmatch(r"[A-Z0-9][A-Z0-9/-]{3,24}", number):
         e["po_number"] = "Use letters, digits, - or / (4 to 25 characters)"
     elif number in {p.upper() for p in existing}:
         e["po_number"] = f"{number} already exists"
@@ -101,3 +104,28 @@ def clean(raw, store):
           "department": department, "description": description, "currency": "INR", "tax_rate_pct": rate,
           "subtotal": subtotal, "tax_amount": tax, "total": round(subtotal + tax, 2), "status": "OPEN"}
     return po, lines
+
+
+def describe_changes(old, new, old_lines, new_lines):
+    """Plain words for the log: "date 2026-12-02 → 2026-11-28; line 1 rate 2450 → 2540"."""
+    out = []
+    for k, label in (("vendor_id", "vendor"), ("po_date", "date"), ("department", "department"),
+                     ("description", "description"), ("tax_rate_pct", "GST rate")):
+        if str(old[k]) != str(new[k]):
+            out.append(f"{label} {old[k]} → {new[k]}")
+    for i in range(max(len(old_lines), len(new_lines))):
+        a = old_lines[i] if i < len(old_lines) else None
+        b = new_lines[i] if i < len(new_lines) else None
+        if a is None:
+            out.append(f"line {i + 1} added")
+        elif b is None:
+            out.append(f"line {i + 1} removed")
+        else:
+            for k, label in (("description", "item"), ("hsn_sac", "HSN"), ("qty", "qty"), ("uom", "unit"),
+                             ("unit_price", "rate")):
+                if str(a[k]) != str(b[k]) and not (isinstance(a[k], (int, float)) and float(a[k]) == float(b[k] or 0)):
+                    out.append(f"line {i + 1} {label} {a[k]:g} → {b[k]:g}" if k in ("qty", "unit_price")
+                               else f"line {i + 1} {label} {a[k]} → {b[k]}")
+    if round(old["total"], 2) != round(new["total"], 2):
+        out.append(f"total {old['total']:.2f} → {new['total']:.2f}")
+    return out

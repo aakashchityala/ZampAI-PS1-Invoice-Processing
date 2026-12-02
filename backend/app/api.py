@@ -10,7 +10,8 @@
     PUT  /api/vendors/{id}         edit (GSTIN fixed; bank changes need a verification note)
     DELETE /api/vendors/{id}       only with no invoices or POs; otherwise block it
     GET  /api/vendors/{id}/changes the change log
-    POST /api/pos/{po}/close|reopen  with a reason (POs are never edited)
+    PUT  /api/pos/{po}             edit, only before any invoice uses or quotes it
+    POST /api/pos/{po}/close|reopen  with a reason
     DELETE /api/pos/{po}           only if no invoice uses or quotes it; otherwise close it
     GET  /api/pos/new              next PO number         POST /api/pos       raise a PO (validated, see purchase_orders.py)
     POST /api/documents/{invoice_id}/review   a person approves or rejects a held invoice
@@ -435,6 +436,43 @@ def _set_po_status(po_number, status, body):
         with store.tx() as c:
             store.set_po_status(c, po["po_number"], status, note, body.changed_by)
         return store.po(po["po_number"])
+
+
+@app.put("/api/pos/{po_number}")
+def edit_po(po_number: str, body: dict):
+    """Fix a PO before any invoice is checked against it (a wrong date, rate or line). Once one is, it is frozen:
+    raising the PO to fit an invoice would defeat the check, so it can only be closed and a new one raised."""
+    note = str(body.get("note") or "").strip()
+    with lock:
+        po = store.po(po_number)
+        if not po:
+            raise HTTPException(404, "PO not found")
+        n = store.po_usage(po["po_number"])
+        if n:
+            raise HTTPException(409, f"{po['po_number']} has {n} invoice{'' if n == 1 else 's'} against it, so it can't "
+                                     "be changed (that would move the goalposts for an invoice already checked). "
+                                     "Close it and raise a new PO instead.")
+        try:
+            new, lines = po_master.clean(body, store, editing=po["po_number"])
+        except po_master.POError as e:
+            errs = dict(e.errors)
+            if len(note) < 3:
+                errs["note"] = "Say what was wrong"
+            raise HTTPException(422, {"message": "Fix the highlighted fields", "fields": errs}) from e
+        if len(note) < 3:
+            raise HTTPException(422, {"message": "Fix the highlighted fields", "fields": {"note": "Say what was wrong"}})
+        changes = po_master.describe_changes(po, new, po["lines"], lines)
+        if not changes:
+            raise HTTPException(422, {"message": "Nothing changed", "fields": {}})
+        new["status"] = po["status"]
+        with store.tx() as c:
+            store.replace_po(c, new, lines)
+            store.log_po(c, po["po_number"], "edit", f"{note} ({'; '.join(changes)})",
+                         str(body.get("changed_by") or "AP reviewer"))
+        out = store.po(po["po_number"])
+        out["vendor_name"] = store.vendor(out["vendor_id"])["legal_name"]
+        out["changed"] = changes
+        return out
 
 
 @app.delete("/api/pos/{po_number}")
