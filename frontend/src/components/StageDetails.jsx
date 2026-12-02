@@ -48,7 +48,7 @@ export function Extracted({ docs, cached }) {
           </div>
         </div>
       ))}
-      <p className="text-xs text-white/40">{cached ? "Read earlier and served from cache: no new AI call." : "Read by Claude from the PDF."}</p>
+      <p className="text-xs text-white/40">{cached ? "Read earlier and served from cache: no new AI call." : "Read by AI from the PDF."}</p>
     </div>
   );
 }
@@ -79,7 +79,7 @@ export default function StageDetails({ stage }) {
       {f0.details?.hidden_text && <blockquote className="border-l-2 border-rose-400 pl-3 text-[13px] italic text-rose-200">{f0.details.hidden_text}</blockquote>}
       <KV items={[["Where", where(f0.details?.location)], ["Effect", "Kept as evidence only; no rule reads it"]]} />
     </div>) : <p className="text-[13px] text-white/60">Every piece of text was checked for size and colour. Nothing hidden.</p>;
-  else if (name === "explanation") body = <KV items={[["Written by", data.source === "ai" ? data.model : "template"], ["Note", data.note]]} />;
+  else if (name === "explanation") body = <KV items={[["Written by", data.source === "ai" ? "AI" : "template"], ["Note", data.note]]} />;
   else if (name === "intake") body = <KV items={[["Pages", data.pages], ["Read as", data.path === "text" ? "text" : "image (scanned)"]]} />;
   else if (name === "extraction") body = <p className="text-[13px] text-white/60">See the Extracted tab for every field.</p>;
   else if (name === "vendor" && data.vendor_id) body = <KV items={[["Vendor", `${data.legal_name} (${data.vendor_id})`], ["Status", data.status], ["Pays in", data.payment_terms_days && `${data.payment_terms_days} days`]]} />;

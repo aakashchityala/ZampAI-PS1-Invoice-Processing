@@ -1,28 +1,32 @@
 import { useEffect, useState } from "react";
-import { ClipboardList, Inbox, LayoutDashboard, PanelLeftClose, PanelLeftOpen, RotateCcw } from "lucide-react";
+import { Building2, ClipboardList, Inbox, LayoutDashboard, PanelLeftClose, PanelLeftOpen, RotateCcw } from "lucide-react";
 import { api } from "./api";
 import Dashboard from "./components/Dashboard";
 import ProcessPage from "./components/ProcessPage";
 import PurchaseOrders from "./components/PurchaseOrders";
+import Vendors from "./components/Vendors";
 
 const NAV = [
-  ["process", "Invoices", Inbox],
   ["dashboard", "Dashboard", LayoutDashboard],
+  ["process", "Invoices", Inbox],
   ["pos", "Purchase orders", ClipboardList],
+  ["vendors", "Vendors", Building2],
 ];
-const TITLES = { process: "Invoices", dashboard: "Dashboard", pos: "Purchase orders" };
+const TITLES = { process: "Invoices", dashboard: "Dashboard", pos: "Purchase orders", vendors: "Vendors" };
 
 function readHash() {
   const [tab, run] = window.location.hash.replace("#/", "").split("/");
   return { tab: NAV.some(([t]) => t === tab) ? tab : "process", run };
 }
 
-const modelName = (h) => {
-  if (!h) return "";
-  if (!h.ok) return "Server offline";
-  if (h.provider === "replay") return "Offline mode";
-  const m = (h.model || "").replace("claude-", "").replace(/-(\d+)-(\d+)$/, " $1.$2");
-  return `Claude ${m.charAt(0).toUpperCase()}${m.slice(1)}`;
+// Header badge: [label, good?, tooltip]. "Live AI" only once a real request to the AI service has succeeded.
+const aiBadge = (h) => {
+  if (!h.ok) return ["Server offline", false, "The app can't reach its server"];
+  if (h.provider === "replay") return ["Offline mode", true, "No AI calls: test invoices are read from the answer key"];
+  const a = h.ai || {};
+  if (a.state === "ok") return ["Live AI", true, "Invoices are read by a live AI model"];
+  if (a.state === "down") return ["AI unavailable", false, `${a.reason}. Uploads will fail until this is fixed.`];
+  return ["Checking AI…", null, "Checking the AI service answers"];
 };
 
 export default function App() {
@@ -39,9 +43,16 @@ export default function App() {
   useEffect(() => {
     const on = () => setRoute(readHash());
     window.addEventListener("hashchange", on);
-    api.health().then(setHealth).catch(() => setHealth({ ok: false }));
     return () => window.removeEventListener("hashchange", on);
   }, []);
+  // Ask again every 3 s while the AI check is running, then every 2 minutes so a lapsed key shows up.
+  const settled = health && (!health.ok || health.provider === "replay" || ["ok", "down"].includes(health.ai?.state));
+  useEffect(() => {
+    const load = () => api.health().then(setHealth).catch(() => setHealth({ ok: false }));
+    if (!health) load();
+    const t = setInterval(load, settled ? 120000 : 3000);
+    return () => clearInterval(t);
+  }, [settled]);                                    // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     api.documents().then((d) => setWaiting(d.filter((x) => x.status === "NEEDS_REVIEW" && x.source === "pipeline").length)).catch(() => {});
   }, [refreshKey]);
@@ -62,7 +73,7 @@ export default function App() {
   const go = (t, r) => { window.location.hash = `#/${t}${r ? `/${r}` : ""}`; };
   const openFromDashboard = (id) => { setCurrent({ id, live: false }); go("process", id); };
   const reset = async () => {
-    if (!confirm("Start over? This clears processed invoices and restores the original PO balances.")) return;
+    if (!confirm("Start over? This clears processed invoices and added vendors, and restores the original PO balances.")) return;
     await api.reset(); setCurrent(null); setRefreshKey((k) => k + 1); go("process");
   };
 
@@ -129,11 +140,16 @@ export default function App() {
             {NAV.map(([t, label]) => <button key={t} onClick={() => go(t)} className={`rounded-lg px-2 py-1 text-sm ${tab === t ? "bg-brand-soft text-brand" : "text-muted"}`}>{label}</button>)}
           </nav>
           <div className="ml-auto flex items-center gap-3">
-            {health && (
-              <span className={`hidden items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold sm:flex ${health.ok ? "bg-brand-soft text-brand" : "bg-rose-50 text-rose-600"}`}>
-                <span className={`h-1.5 w-1.5 rounded-full ${health.ok ? "bg-brand" : "bg-rose-500"}`} /> {modelName(health)}
-              </span>
-            )}
+            {health && (() => {
+              const [label, good, tip] = aiBadge(health);
+              const tone = good === null ? "bg-slate-100 text-slate-500" : good ? "bg-brand-soft text-brand" : "bg-rose-50 text-rose-600";
+              const dot = good === null ? "animate-pulse bg-slate-400" : good ? "bg-brand" : "bg-rose-500";
+              return (
+                <span title={tip} className={`hidden items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold sm:flex ${tone}`}>
+                  <span className={`h-1.5 w-1.5 rounded-full ${dot}`} /> {label}
+                </span>
+              );
+            })()}
             <button className="btn-plain" onClick={reset}><RotateCcw size={15} /> Reset demo</button>
           </div>
         </header>
@@ -141,6 +157,7 @@ export default function App() {
           {tab === "process" && <ProcessPage current={current} setCurrent={setCurrent} onChange={() => setRefreshKey((k) => k + 1)} />}
           {tab === "dashboard" && <Dashboard refreshKey={refreshKey} onOpenRun={openFromDashboard} />}
           {tab === "pos" && <PurchaseOrders refreshKey={refreshKey} />}
+          {tab === "vendors" && <Vendors refreshKey={refreshKey} />}
         </main>
       </div>
     </div>

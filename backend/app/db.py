@@ -135,6 +135,12 @@ class Store:
     def vendors(self):
         return [dict(r) for r in self.conn.execute("SELECT * FROM vendors")]
 
+    def add_vendor(self, c, v):
+        c.execute("INSERT INTO vendors VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+            v["vendor_id"], v["legal_name"], v["gstin"], v["pan"], v["state"], v["state_code"], v["city"],
+            v["address"], v["status"], v["status_reason"], v["payment_terms_days"], v["contact_phone"],
+            v["bank_name"], v["account_number"], v["ifsc"], v["remit_email"]))
+
     def vendor(self, vendor_id):
         r = self.conn.execute("SELECT * FROM vendors WHERE vendor_id=?", (vendor_id,)).fetchone()
         return dict(r) if r else None

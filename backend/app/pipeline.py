@@ -94,7 +94,7 @@ def process_file(path, store=None, provider=None, settings=None, use_cache=True,
     ex.data = {"documents": [d.model_dump() for d in docs], "cached": outcome.cached, "usage": outcome.usage,
                "events": list(outcome.events)}
     ex.summary = (f"{len(docs)} document(s) read via {pdf.mode} path" + (" (from cache)" if outcome.cached else
-                  f" by {outcome.model} in {outcome.seconds:.1f}s"))
+                  f" by AI in {outcome.seconds:.1f}s"))
     file_stage(ex)
 
     page_text = "\n".join(p.text for p in pdf.pages) if pdf.mode == "text" else None

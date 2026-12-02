@@ -102,7 +102,7 @@ def client(tmp_path, monkeypatch):
 def test_send_uses_the_saved_draft_and_only_once(client):
     c, run_id, sent = client
     r = c.post(f"/api/runs/{run_id}/documents/1/send-email", json={"body": "attacker text"})
-    assert r.status_code == 200 and r.json()["delivered_to"] == "d•••@example.com"
+    assert r.status_code == 200 and r.json()["delivered_to"] == INBOX
     (to, subject, body), = sent
     assert to.endswith(".example") and "attacker" not in body and "DPI/26-27/1063" in subject + body
     assert c.post(f"/api/runs/{run_id}/documents/1/send-email").status_code == 409

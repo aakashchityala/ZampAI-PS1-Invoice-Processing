@@ -55,6 +55,16 @@ class GeminiProvider:
             return t.ThinkingConfig(thinking_budget=0)
         return t.ThinkingConfig(thinking_level=t.ThinkingLevel.LOW)
 
+    def ping(self):
+        """A tiny request to the first model, to show the key and quota work before anyone uploads."""
+        from google.genai import errors
+        try:
+            self._client.models.generate_content(model=self.models[0], contents=["Reply with OK."])
+        except errors.APIError as e:
+            raise self._classify(e) from e
+        except Exception as e:
+            raise ProviderError("transient", f"{type(e).__name__}: {e}") from e
+
     def call(self, system, prompt, images, schema, model):
         from google.genai import errors
         t = self._types
@@ -126,8 +136,35 @@ class AnthropicProvider:
         self.models = [model]
         self.send_schema = True
 
-    def call(self, system, prompt, images, schema, model):
+    def _classify(self, e):
         a = self._anthropic
+        if isinstance(e, a.AuthenticationError):
+            return ProviderError("auth", str(e))
+        if isinstance(e, a.NotFoundError):
+            return ProviderError("model_unavailable", str(e))
+        if isinstance(e, (a.RateLimitError, a.APITimeoutError, a.APIConnectionError, a.InternalServerError)):
+            return ProviderError("transient", str(e))
+        if isinstance(e, a.BadRequestError):
+            low = str(e).lower()
+            if "credit" in low:
+                return ProviderError("billing", str(e))
+            if "schema" in low or "output_config" in low:
+                return ProviderError("schema_rejected", str(e))
+            return ProviderError("bad_request", str(e))
+        if isinstance(e, a.APIStatusError):
+            return ProviderError("busy" if e.status_code == 529 else
+                                 "transient" if e.status_code >= 500 else "bad_request", str(e))
+        return ProviderError("transient", str(e))
+
+    def ping(self):
+        """One-token request: proves the key, the model and the account's credit all work (costs a fraction of a cent)."""
+        try:
+            self._client.messages.create(model=self.models[0], max_tokens=1,
+                                         messages=[{"role": "user", "content": "Reply with OK."}])
+        except self._anthropic.APIError as e:
+            raise self._classify(e) from e
+
+    def call(self, system, prompt, images, schema, model):
         content = [{"type": "image", "source": {"type": "base64", "media_type": m,
                                                  "data": base64.b64encode(b).decode()}} for b, m in images]
         content.append({"type": "text", "text": prompt})
@@ -137,22 +174,8 @@ class AnthropicProvider:
             kwargs["output_config"] = {"format": {"type": "json_schema", "schema": fmt}}
         try:
             resp = self._client.messages.create(**kwargs)
-        except a.AuthenticationError as e:
-            raise ProviderError("auth", str(e)) from e
-        except a.NotFoundError as e:
-            raise ProviderError("model_unavailable", str(e)) from e
-        except (a.RateLimitError, a.APITimeoutError, a.APIConnectionError, a.InternalServerError) as e:
-            raise ProviderError("transient", str(e)) from e
-        except a.BadRequestError as e:
-            low = str(e).lower()
-            if "credit" in low:
-                raise ProviderError("billing", str(e)) from e
-            if "schema" in low or "output_config" in low:
-                raise ProviderError("schema_rejected", str(e)) from e
-            raise ProviderError("bad_request", str(e)) from e
-        except a.APIStatusError as e:
-            raise ProviderError("busy" if e.status_code == 529 else
-                                "transient" if e.status_code >= 500 else "bad_request", str(e)) from e
+        except self._anthropic.APIError as e:
+            raise self._classify(e) from e
         if resp.stop_reason == "max_tokens":
             raise ProviderError("transient", "reply was cut off at max_tokens")
         if resp.stop_reason == "refusal":

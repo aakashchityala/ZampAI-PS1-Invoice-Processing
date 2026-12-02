@@ -6,6 +6,7 @@
     GET  /api/runs/{id}/pdf        the original file
     GET  /api/documents            every invoice on file, for the dashboard
     GET  /api/stats  /api/pos  /api/samples  /api/health
+    GET  /api/vendors              the vendor master     POST /api/vendors   add a vendor (validated, see vendors.py)
     POST /api/documents/{invoice_id}/review   a person approves or rejects a held invoice
     POST /api/runs/{id}/documents/{i}/email-sent     record that the drafted email was sent by hand
     POST /api/runs/{id}/documents/{i}/send-email     send it for real, to the demo inbox (see mailer.py)
@@ -22,6 +23,7 @@ import shutil
 import threading
 import time
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -29,7 +31,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
-from . import mailer
+from . import mailer, vendors as vendor_master
 from .config import REPO_ROOT, get_settings
 from .db import Store
 from .extraction.pdf_reader import read_pdf
@@ -47,7 +49,13 @@ store = Store()
 lock = threading.Lock()            # one pipeline run at a time; also guards the shared SQLite connection
 jobs = {}                          # run_id -> Job (in memory; finished runs are also in the database)
 
-app = FastAPI(title="Invoice Processing Agent", version="1.0")
+@asynccontextmanager
+async def lifespan(_app):
+    ai_status()                    # start the AI check at boot, so the header knows by the time the page loads
+    yield
+
+
+app = FastAPI(title="Invoice Processing Agent", version="1.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=os.getenv("CORS_ORIGINS", "*").split(","), allow_methods=["*"],
                    allow_headers=["*"])
 
@@ -235,6 +243,31 @@ def pos():
         return store.all_pos()
 
 
+@app.get("/api/vendors")
+def vendors():
+    with lock:
+        rows = store.vendors()
+        open_pos = {}
+        for p in store.all_pos():
+            if p["status"] == "OPEN":
+                open_pos[p["vendor_id"]] = open_pos.get(p["vendor_id"], 0) + 1
+    return sorted(({**v, "open_pos": open_pos.get(v["vendor_id"], 0)} for v in rows), key=lambda v: v["vendor_id"])
+
+
+@app.post("/api/vendors", status_code=201)
+def add_vendor(body: dict):
+    with lock:
+        existing = store.vendors()
+        try:
+            v = vendor_master.clean(body, existing, store.buyer()["gstin"])
+        except vendor_master.VendorError as e:
+            raise HTTPException(422, {"message": "Fix the highlighted fields", "fields": e.errors}) from e
+        v["vendor_id"] = vendor_master.next_id(existing)
+        with store.tx() as c:
+            store.add_vendor(c, v)
+        return store.vendor(v["vendor_id"])
+
+
 @app.get("/api/samples")
 def samples():
     out = []
@@ -307,7 +340,7 @@ def send_email(run_id: str, doc_index: int):
     with lock:
         with store.tx() as c:
             store.mark_email_sent(c, run_id, doc_index, doc["vendor_email_to"], email["subject"])
-    return {"ok": True, "delivered_to": mailer.masked(delivered)}
+    return {"ok": True, "delivered_to": delivered}
 
 
 @app.post("/api/reset")
@@ -326,6 +359,39 @@ def codes():
     return {k: {"severity": severity_of(k), "title": v[1]} for k, v in CODES.items()}
 
 
+# Whether the AI service really answers, checked with a one-token request at startup and then at most every
+# 10 minutes (every minute while it is failing), so the header can warn before anyone uploads an invoice.
+AI_RECHECK_S, AI_RETRY_S = 600, 60
+REASONS = {"auth": "API key missing or rejected", "billing": "AI credit used up", "quota": "AI quota used up",
+           "model_unavailable": "AI model not available", "busy": "AI service overloaded"}
+ai = {"state": "unchecked", "reason": "", "at": 0.0}
+ai_lock = threading.Lock()
+
+
+def check_ai():
+    if SETTINGS.llm_provider == "replay":
+        ai.update(state="ok", reason="", at=time.time())
+        return
+    try:
+        make_provider(SETTINGS).ping()
+        ai.update(state="ok", reason="", at=time.time())
+    except Exception as e:                       # noqa: BLE001 - any failure means "not usable right now"
+        kind = getattr(e, "kind", "transient")
+        ai.update(state="down", reason=REASONS.get(kind, "AI service not responding"), at=time.time())
+    finally:
+        ai_lock.release()
+
+
+def ai_status():
+    """Starts a check in the background when due; never makes the caller wait for it."""
+    due = ai["state"] == "unchecked" or time.time() - ai["at"] > (AI_RETRY_S if ai["state"] == "down" else AI_RECHECK_S)
+    if due and ai_lock.acquire(blocking=False):
+        if ai["state"] == "unchecked":
+            ai["state"] = "checking"
+        threading.Thread(target=check_ai, daemon=True).start()
+    return {"state": ai["state"], "reason": ai["reason"]}
+
+
 @app.get("/api/health")
 def health():
     s = SETTINGS
@@ -334,8 +400,8 @@ def health():
         b = store.buyer()
     return {"ok": True, "provider": s.llm_provider, "model": model.get(s.llm_provider),
             "narrator": s.narrator_model if s.ai_explanations else None, "stage_delay_ms": STAGE_DELAY_MS,
-            "buyer": {"name": b["name"], "gstin": b["gstin"]},
-            "email": {"send": bool(mailer.method()), "to": mailer.masked(mailer.settings()["to"])}}
+            "buyer": {"name": b["name"], "gstin": b["gstin"]}, "ai": ai_status(),
+            "email": {"send": bool(mailer.method()), "to": mailer.settings()["to"]}}
 
 # Serve the built frontend from the same server when it exists (one URL for the demo).
 _dist = REPO_ROOT / "frontend" / "dist"

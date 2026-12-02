@@ -3,9 +3,13 @@ const BASE = import.meta.env.VITE_API_URL || "";
 async function req(path, opts = {}) {
   const r = await fetch(BASE + path, opts);
   if (!r.ok) {
-    let msg = r.statusText;
-    try { msg = (await r.json()).detail || msg; } catch { /* not json */ }
-    throw new Error(msg);
+    let msg = r.statusText, fields;
+    try {
+      const d = (await r.json()).detail;
+      if (d && typeof d === "object" && !Array.isArray(d)) { msg = d.message || msg; fields = d.fields; }
+      else if (typeof d === "string") msg = d;
+    } catch { /* not json */ }
+    throw Object.assign(new Error(msg), { fields });
   }
   return r.json();
 }
@@ -20,6 +24,8 @@ export const api = {
   documents: () => req("/api/documents"),
   stats: () => req("/api/stats"),
   pos: () => req("/api/pos"),
+  vendors: () => req("/api/vendors"),
+  addVendor: (v) => req("/api/vendors", json(v)),
   reset: () => req("/api/reset", { method: "POST" }),
   pdfUrl: (id) => `${BASE}/api/runs/${id}/pdf`,
   startSample: (sample) => { const f = new FormData(); f.append("sample", sample); return req("/api/runs", { method: "POST", body: f }); },
