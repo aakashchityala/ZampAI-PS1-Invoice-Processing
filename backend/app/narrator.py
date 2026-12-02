@@ -226,6 +226,8 @@ def narrate(facts, provider=None, settings=None, use_cache=True):
             return fallback | {"note": f"no AI provider: {e}"}
     if provider.name == "replay":
         return fallback | {"note": "offline replay mode"}
+    if provider.name == "sample":
+        return fallback | {"note": "sample invoice"}
     model = settings.narrator_model if provider.name == "anthropic" else provider.models[0]
 
     key = hashlib.sha256(json.dumps(facts, sort_keys=True).encode()).hexdigest()[:24] + f"-{model}-{NARRATOR_VERSION}"

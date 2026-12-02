@@ -127,8 +127,8 @@ class Store:
             self._seed_samples(c)
 
     def _seed_samples(self, c):
-        """Sample processed invoices (02_test_data/sample, made by 04_scripts/sample_data.py) so the dashboard
-        is never empty. Own vendors and POs, so they never touch a test invoice's result. Dates are relative."""
+        """Vendors and POs of the sample invoices (02_test_data/sample). The invoices themselves are run through
+        the pipeline by samples.load after every reset, so they open like any processed invoice."""
         folder = self.data_dir / "sample"
         if not (folder / "invoices.csv").exists():
             return
@@ -150,16 +150,6 @@ class Store:
             c.execute("INSERT INTO po_lines VALUES (?,?,?,?,?,?,?,?,?)", (
                 l["po_number"], int(l["line_no"]), l["item_code"], l["description"], l["hsn_sac"], _num(l["qty"]),
                 l["uom"], _num(l["unit_price"]), _num(l["line_amount"])))
-        # Oldest first, so the newest sample lists first and anything processed later sits above them all.
-        for s in sorted(_rows("invoices.csv", folder), key=lambda r: -int(r["processed_days_ago"])):
-            cur = c.execute(
-                "INSERT INTO invoices (vendor_id, document_type, invoice_number, invoice_date, po_numbers, subtotal, "
-                "tax_amount, total, status, status_reason, source, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                (s["vendor_id"], "invoice", s["invoice_number"], ago(s["invoice_days_ago"]), s["po_number"],
-                 _num(s["subtotal"]), _num(s["tax_amount"]), _num(s["total"]), s["status"], s["reason_codes"],
-                 "sample", ago(s["processed_days_ago"]) + " 10:00:00"))
-            if s["status"] == "APPROVED":          # uses up PO budget, like a real approval
-                c.execute("INSERT INTO allocations VALUES (?,?,?)", (cur.lastrowid, s["po_number"], _num(s["total"])))
 
     def reset(self):
         self.seed()
@@ -177,6 +167,15 @@ class Store:
             v["vendor_id"], v["legal_name"], v["gstin"], v["pan"], v["state"], v["state_code"], v["city"],
             v["address"], v["status"], v["status_reason"], v["payment_terms_days"], v["contact_phone"],
             v["bank_name"], v["account_number"], v["ifsc"], v["remit_email"]))
+
+    def add_po(self, c, po, lines):
+        c.execute("INSERT INTO purchase_orders VALUES (?,?,?,?,?,?,?,?,?,?,?)", (
+            po["po_number"], po["vendor_id"], po["po_date"], po["department"], po["description"], po["currency"],
+            po["tax_rate_pct"], po["subtotal"], po["tax_amount"], po["total"], po["status"]))
+        for l in lines:
+            c.execute("INSERT INTO po_lines VALUES (?,?,?,?,?,?,?,?,?)", (
+                po["po_number"], l["line_no"], l["item_code"], l["description"], l["hsn_sac"], l["qty"], l["uom"],
+                l["unit_price"], l["line_amount"]))
 
     def vendor(self, vendor_id):
         r = self.conn.execute("SELECT * FROM vendors WHERE vendor_id=?", (vendor_id,)).fetchone()

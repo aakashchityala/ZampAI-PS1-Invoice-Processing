@@ -236,3 +236,4 @@ day4_run.txt
 *.db-wal
 backend/.data/
 **/.DS_Store
+.data/samples/

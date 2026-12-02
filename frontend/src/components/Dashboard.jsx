@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2, ChevronDown, Clock, FileStack, PauseCircle, Search, ShieldAlert, Timer, Wallet } from "lucide-react";
+import { CheckCircle2, ChevronDown, FileText, Clock, FileStack, PauseCircle, Search, ShieldAlert, Timer, Wallet } from "lucide-react";
 import { api } from "../api";
 import { DECISION, codeText, date, inr, inrShort, issues } from "../format";
+import InvoicePanel from "./InvoicePanel";
+import PdfViewer from "./PdfViewer";
 import { Card, Pill, Table } from "./ui";
 
 function Stat({ icon: Icon, tint, value, label, onClick, active }) {
@@ -17,29 +19,91 @@ function Stat({ icon: Icon, tint, value, label, onClick, active }) {
   );
 }
 
-// A money card in the style of accounting tools: one total, a two-part bar, and an aging breakdown on click.
-function MoneyCard({ title, icon, sub, total, as_of, a, b, aging, agingSuffix }) {
-  const [open, setOpen] = useState(false);
-  const pct = total ? (a.amount / total) * 100 : 0;
+// A segmented bar. Hovering (or tapping) a segment shows what it is and how much, just above it.
+function Bar({ parts, height = "h-2.5", onPick }) {
+  const [hover, setHover] = useState(null);
+  const total = parts.reduce((a, p) => a + (p.value || 0), 0);
+  let start = 0;
+  const shown = parts.filter((p) => p.value > 0).map((p) => {
+    const width = (p.value / total) * 100;
+    const seg = { ...p, start, width };
+    start += width;
+    return seg;
+  });
+  const h = shown.find((p) => p.key === hover);
+  return (
+    <div className="relative" onMouseLeave={() => setHover(null)}>
+      <div className={`flex overflow-hidden rounded-full bg-page ${height}`}>
+        {shown.map((p) => (
+          <div key={p.key} className={`${p.cls} ${onPick ? "cursor-pointer" : "cursor-default"} transition-opacity ${hover && hover !== p.key ? "opacity-60" : ""}`} style={{ width: `${p.width}%` }}
+            onMouseEnter={() => setHover(p.key)} onClick={() => { setHover(p.key); onPick?.(p.key); }} aria-label={`${p.label}: ${p.text}`} />
+        ))}
+      </div>
+      {h && (
+        <div className="pointer-events-none absolute bottom-full z-10 mb-2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-ink px-2.5 py-1.5 text-xs font-medium text-white shadow-lg"
+          style={{ left: `clamp(70px, ${h.start + h.width / 2}%, calc(100% - 70px))` }}>
+          {h.label}: <b className="num">{h.text}</b>{total > 0 && <span className="text-white/60"> · {Math.round((h.value / total) * 100)}%</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// A money card in the style of accounting tools: one total and a two-part bar. Click a part (on the bar or its
+// label), or an aging row, to list the invoices in it; click one to open it.
+function MoneyCard({ title, icon, sub, total, as_of, a, b, aging, agingSuffix, items, docs, onOpen, onPdf, daysText }) {
+  const [sel, setSel] = useState(null);                // null | "a" | "b" | an aging label
+  const pick = (k) => setSel((cur) => (cur === k ? null : k));
+  const inGroup = (it) => sel === it.group || sel === it.bucket;
+  const list = sel ? (items || []).filter(inGroup).map((it) => ({ ...it, doc: docs[it.invoice_id] })).filter((x) => x.doc)
+    .sort((x, y) => y.days - x.days) : [];
+  const showAging = sel === "b" || aging.some((x) => x.label === sel);
+  const selLabel = sel === "a" ? a.label : sel === "b" ? b.label : `${sel} ${agingSuffix}`;
   return (
     <Card title={title} icon={icon} aside={<span className="text-xs text-muted">as of {date(as_of)}</span>}>
       <div className="px-5 pb-5 pt-1">
         <div className="text-[13px] text-muted">{sub}</div>
         <div className="num mt-0.5 text-2xl font-extrabold">{inr(total)}</div>
-        <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-page">
-          {total > 0 && <><div className="bg-brand" style={{ width: `${pct}%` }} /><div className="flex-1 bg-amber-500" /></>}
+        <div className="mt-3">
+          <Bar onPick={pick} parts={[{ key: "a", label: a.label, value: a.amount, text: inr(a.amount), cls: "bg-brand" },
+            { key: "b", label: b.label, value: b.amount, text: inr(b.amount), cls: "bg-amber-500" }]} />
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
-          <span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm bg-brand" /> <span className="text-muted">{a.label}</span> <b className="num">{inr(a.amount)}</b></span>
-          <button className="flex items-center gap-2" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-            <span className="h-2.5 w-2.5 rounded-sm bg-amber-500" /> <span className="text-muted">{b.label}</span> <b className="num">{inr(b.amount)}</b>
-            <ChevronDown size={15} className={`text-muted transition-transform ${open ? "rotate-180" : ""}`} />
-          </button>
+        <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+          {[["a", a, "bg-brand"], ["b", b, "bg-amber-500"]].map(([k, x, dot]) => (
+            <button key={k} onClick={() => pick(k)} aria-pressed={sel === k}
+              className={`flex items-center gap-2 rounded-lg px-2 py-1 -mx-0.5 transition ${sel === k || (k === "b" && showAging) ? "bg-page" : "hover:bg-page"}`}>
+              <span className={`h-2.5 w-2.5 rounded-sm ${dot}`} /> <span className="text-muted">{x.label}</span> <b className="num">{inr(x.amount)}</b>
+              {k === "b" && <ChevronDown size={15} className={`text-muted transition-transform ${showAging ? "rotate-180" : ""}`} />}
+            </button>
+          ))}
         </div>
-        {open && (
-          <div className="mt-3 space-y-1.5 rounded-lg bg-page px-3 py-2.5 text-sm">
+        {showAging && (
+          <div className="mt-2 space-y-0.5 rounded-lg bg-page p-1.5 text-sm">
             {aging.map((x) => (
-              <div key={x.label} className="flex justify-between"><span className="text-muted">{x.label} {agingSuffix}</span><span className="num font-semibold">{inr(x.amount)}</span></div>
+              <button key={x.label} onClick={() => pick(x.label)} disabled={!x.amount}
+                className={`flex w-full justify-between rounded-md px-2 py-1 text-left transition disabled:cursor-default ${sel === x.label ? "bg-white shadow-sm" : "enabled:hover:bg-white/70"}`}>
+                <span className="text-muted">{x.label} {agingSuffix}</span><span className="num font-semibold">{inr(x.amount)}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {sel && (
+          <div className="mt-3 overflow-hidden rounded-xl border border-line">
+            <div className="flex items-center justify-between bg-page/60 px-3 py-2 text-xs font-bold uppercase tracking-wide text-muted">
+              <span>{selLabel} · {list.length} invoice{list.length === 1 ? "" : "s"}</span>
+              <button className="rounded px-1 normal-case text-muted hover:text-ink" onClick={() => setSel(null)} aria-label="Close list">✕</button>
+            </div>
+            {list.length === 0 && <div className="px-3 py-4 text-center text-sm text-faint">No invoices here.</div>}
+            {list.map(({ doc: d, ...it }) => (
+              <div key={d.invoice_id} role="button" tabIndex={0} onClick={() => onOpen(d)} onKeyDown={(e) => e.key === "Enter" && onOpen(d)}
+                className="flex w-full cursor-pointer items-center gap-3 border-t border-line px-3 py-2.5 text-left text-sm transition first:border-0 hover:bg-brand-soft/50">
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold">{d.vendor_name}</div>
+                  <div className="text-xs text-muted">{d.invoice_number}{d.source === "sample" && <SampleTag />} · {daysText(it)}</div>
+                </div>
+                <span className="num whitespace-nowrap font-semibold">{inr(d.total)}</span>
+                <PdfButton d={d} onPdf={onPdf} />
+              </div>
             ))}
           </div>
         )}
@@ -49,17 +113,26 @@ function MoneyCard({ title, icon, sub, total, as_of, a, b, aging, agingSuffix })
 }
 
 // What Kestrel owes vendors: approved invoices not yet paid, split by whether their due date has passed.
-const Payables = ({ p }) => p && <MoneyCard title="Total payables" icon={Wallet} sub={`Total unpaid bills (${p.count})`}
+const Payables = ({ p, ...rest }) => p && <MoneyCard title="Total payables" icon={Wallet} sub={`Total unpaid bills (${p.count})`}
   total={p.total} as_of={p.as_of} a={{ label: "Current", amount: p.current }}
-  b={{ label: "Overdue", amount: p.overdue }}
-  aging={p.aging} agingSuffix="overdue" />;
+  b={{ label: "Overdue", amount: p.overdue }} aging={p.aging} agingSuffix="overdue" items={p.items}
+  daysText={(it) => (it.days > 0 ? `${it.days} day${it.days === 1 ? "" : "s"} overdue` : `due ${date(it.due)}`)} {...rest} />;
 
 // Invoices waiting for a person, split by how long they have waited.
-const OnHold = ({ h }) => h && <MoneyCard title="On hold" icon={PauseCircle} sub={`Invoices waiting for a reviewer (${h.count})`}
+const OnHold = ({ h, ...rest }) => h && <MoneyCard title="On hold" icon={PauseCircle} sub={`Invoices waiting for a reviewer (${h.count})`}
   total={h.total} as_of={h.as_of} a={{ label: `Held up to ${h.new_days} days`, amount: h.new }}
-  b={{ label: `Waiting longer`, amount: h.old }} aging={h.aging} agingSuffix="waiting" />;
+  b={{ label: `Waiting longer`, amount: h.old }} aging={h.aging} agingSuffix="waiting" items={h.items}
+  daysText={(it) => (it.days === 0 ? "held today" : `waiting ${it.days} day${it.days === 1 ? "" : "s"}`)} {...rest} />;
 
-// Sample invoices are loaded with the demo data (they come back after Reset); they have no run to open.
+// Opens the invoice's PDF without leaving the dashboard (only invoices that went through the app have one).
+const PdfButton = ({ d, onPdf }) => d.run_id ? (
+  <button onClick={(e) => { e.stopPropagation(); onPdf(d); }} aria-label={`View the PDF of ${d.invoice_number}`}
+    className="inline-flex shrink-0 items-center gap-1 rounded-md border border-line bg-white px-2 py-1 text-xs font-semibold text-muted transition hover:border-brand/40 hover:text-brand">
+    <FileText size={13} /> PDF
+  </button>
+) : null;
+
+// Sample invoices are loaded with the demo data (they come back after Reset); they open in a details panel.
 const SampleTag = () => <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-500">Sample</span>;
 
 function Breakdown({ by }) {
@@ -69,9 +142,8 @@ function Breakdown({ by }) {
   return (
     <Card title="Outcomes" icon={FileStack}>
       <div className="px-5 pb-5 pt-2">
-        <div className="flex h-3 overflow-hidden rounded-full bg-page">
-          {order.filter((k) => by[k]).map((k) => <div key={k} className={DECISION[k].dot} style={{ width: `${(by[k] / total) * 100}%` }} />)}
-        </div>
+        <Bar height="h-3" parts={order.map((k) => ({ key: k, label: DECISION[k].label, value: by[k] || 0,
+          text: `${by[k] || 0} invoice${by[k] === 1 ? "" : "s"}`, cls: DECISION[k].dot }))} />
         <div className="mt-4 grid grid-cols-2 gap-3">
           {order.map((k) => (
             <div key={k} className="flex items-center gap-2 text-sm">
@@ -86,12 +158,17 @@ function Breakdown({ by }) {
   );
 }
 
-export default function Dashboard({ onOpenRun, refreshKey }) {
+export default function Dashboard({ onOpenRun, refreshKey, onChange }) {
   const [stats, setStats] = useState(null);
   const [docs, setDocs] = useState([]);
   const [filter, setFilter] = useState("ALL");
   const [q, setQ] = useState("");
   const [history, setHistory] = useState(false);
+  const [panel, setPanel] = useState(null);
+  const [pdf, setPdf] = useState(null);               // invoice whose PDF is open over the dashboard           // an invoice with no run (sample or history) shown in a side panel
+  // A processed invoice opens its run with every step; one without a run opens its details.
+  const open = (d) => (d.run_id ? onOpenRun(d.run_id) : setPanel(d));
+  const byId = useMemo(() => Object.fromEntries(docs.map((d) => [d.invoice_id, d])), [docs]);
   useEffect(() => {
     Promise.all([api.stats(), api.documents()]).then(([s, d]) => { setStats(s); setDocs(d); });
   }, [refreshKey]);
@@ -116,8 +193,8 @@ export default function Dashboard({ onOpenRun, refreshKey }) {
       </div>
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-        <Payables p={stats?.payables} />
-        <OnHold h={stats?.on_hold} />
+        <Payables p={stats?.payables} docs={byId} onOpen={open} onPdf={setPdf} />
+        <OnHold h={stats?.on_hold} docs={byId} onOpen={open} onPdf={setPdf} />
       </div>
 
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -127,7 +204,8 @@ export default function Dashboard({ onOpenRun, refreshKey }) {
             { key: "invoice_number", label: "Invoice", nowrap: true, render: (r) => <>{r.invoice_number}{r.source === "sample" && <SampleTag />}</> },
             { key: "total", label: "Amount", right: true, render: (r) => inr(r.total) },
             { key: "why", label: "Reason", render: (r) => <span className="text-[13px] text-amber-700">{reasons(r)}</span> },
-          ]} rows={queue.map((d) => ({ ...d, key: d.invoice_id, onClick: d.run_id ? () => onOpenRun(d.run_id) : undefined }))} />
+            { key: "pdf", label: "", render: (r) => <PdfButton d={r} onPdf={setPdf} /> },
+          ]} rows={queue.map((d) => ({ ...d, key: d.invoice_id, onClick: () => open(d) }))} />
         </Card>
         {stats && <Breakdown by={stats.by_status} />}
       </div>
@@ -155,9 +233,12 @@ export default function Dashboard({ onOpenRun, refreshKey }) {
           { key: "total", label: "Amount", right: true, render: (r) => <span className="font-semibold">{inr(r.total)}</span> },
           { key: "status", label: "Status", render: (r) => <div className="flex flex-wrap items-center gap-1.5"><Pill status={r.status} />{!!r.security_hold && <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-600"><ShieldAlert size={12} /> Hidden text</span>}</div> },
           { key: "why", label: "Notes", render: (r) => <span className="text-[13px] text-muted">{r.review_action ? `Reviewed: ${r.review_note}` : reasons(r)}</span> },
-        ]} rows={shown.map((d) => ({ ...d, key: d.invoice_id, onClick: d.run_id ? () => onOpenRun(d.run_id) : undefined, cls: d.source === "history" ? "opacity-70" : "" }))} />
+          { key: "pdf", label: "", render: (r) => <PdfButton d={r} onPdf={setPdf} /> },
+        ]} rows={shown.map((d) => ({ ...d, key: d.invoice_id, onClick: () => open(d), cls: d.source === "history" ? "opacity-70" : "" }))} />
       </Card>
       </div>
+      {pdf && <PdfViewer doc={pdf} onClose={() => setPdf(null)} onOpenRun={onOpenRun} />}
+      {panel && <InvoicePanel doc={panel} onClose={() => setPanel(null)} onChange={() => onChange?.()} />}
     </div>
   );
 }

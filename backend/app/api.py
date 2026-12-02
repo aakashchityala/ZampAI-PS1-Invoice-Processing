@@ -7,7 +7,10 @@
     GET  /api/documents            every invoice on file, for the dashboard
     GET  /api/stats  /api/pos  /api/samples  /api/health
     GET  /api/vendors              the vendor master     POST /api/vendors   add a vendor (validated, see vendors.py)
+    GET  /api/pos/new              next PO number         POST /api/pos       raise a PO (validated, see purchase_orders.py)
     POST /api/documents/{invoice_id}/review   a person approves or rejects a held invoice
+    GET  /api/documents/{invoice_id}/po-candidates   open POs a held invoice could belong to
+    POST /api/documents/{invoice_id}/link-po  a person links one; the checks run again with it
     POST /api/runs/{id}/documents/{i}/email-sent     record that the drafted email was sent by hand
     POST /api/runs/{id}/documents/{i}/send-email     send it for real, to the demo inbox (see mailer.py)
     POST /api/reset                restore the demo state
@@ -31,16 +34,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
-from . import mailer, vendors as vendor_master
+from . import mailer, purchase_orders as po_master, vendors as vendor_master
+from . import samples as sample_invoices
 from .config import REPO_ROOT, get_settings
 from .db import Store
 from .extraction.pdf_reader import read_pdf
 from .extraction.providers import make_provider
-from .pipeline import process_file
+from .pipeline import PO_PROBLEMS, process_file, relink_po
 
 SETTINGS = get_settings()
 UPLOADS = Path(os.getenv("UPLOAD_DIR", REPO_ROOT / ".data" / "uploads"))
 STAGE_DELAY_MS = int(os.getenv("DEMO_STAGE_DELAY_MS", "350"))   # stream pacing so cached runs are watchable
+SAMPLE_PDFS = UPLOADS.parent / "samples"          # the sample invoices' PDFs, printed again on every reset
 MAX_UPLOAD_MB = 15
 EXPECTED = {(r["file"], int(r["doc_index"])): r for r in csv.DictReader(open(SETTINGS.test_invoices_dir /
                                                                                 "expected_outcomes.csv"))}
@@ -52,7 +57,35 @@ jobs = {}                          # run_id -> Job (in memory; finished runs are
 @asynccontextmanager
 async def lifespan(_app):
     ai_status()                    # start the AI check at boot, so the header knows by the time the page loads
+    with lock:                     # a fresh database (every Render deploy) gets its sample invoices
+        refresh_samples()
     yield
+
+
+def refresh_samples():
+    """Caller holds the lock. Loads the samples when missing, and replaces samples saved by an older version
+    (plain rows with no run, so no PDF or steps). Invoices you processed are left alone."""
+    docs = [d for d in store.documents() if d["source"] == "sample"]
+    if docs and all(d["run_id"] for d in docs):
+        return
+    if not store.vendor("V201"):   # a database from before sample data existed: Reset demo loads everything
+        print("sample invoices: not loaded (database predates them); press Reset demo", flush=True)
+        return
+    with store.tx() as c:
+        for d in docs:
+            c.execute("DELETE FROM allocations WHERE invoice_id=?", (d["invoice_id"],))
+            c.execute("DELETE FROM invoices WHERE invoice_id=?", (d["invoice_id"],))
+    load_samples()
+
+
+def load_samples():
+    """Caller holds the lock. Prints the sample invoices and runs them through the pipeline (no AI call)."""
+    t = time.monotonic()
+    results = sample_invoices.load(store, SETTINGS, store.data_dir, SAMPLE_PDFS)
+    off = {k: v for k, v in results.items() if v[0] != v[1]}
+    print(f"sample invoices: {len(results)} processed in {time.monotonic() - t:.1f}s"
+          + (f"; unexpected decisions {off}" if off else ""), flush=True)
+    return results
 
 
 app = FastAPI(title="Invoice Processing Agent", version="1.0", lifespan=lifespan)
@@ -200,14 +233,21 @@ def get_run(run_id: str):
 
 @app.get("/api/runs/{run_id}/pdf")
 def run_pdf(run_id: str):
-    run = _load_run(run_id)
+    p = _pdf_path(_load_run(run_id))
+    if not p:
+        raise HTTPException(404, "original file not kept")
+    return FileResponse(p, media_type="application/pdf")
+
+
+def _pdf_path(run):
     up = UPLOADS / f"{run['sha256']}.pdf"
     if up.exists():
-        return FileResponse(up, media_type="application/pdf")
-    for p in SETTINGS.test_invoices_dir.rglob("*.pdf"):
-        if p.name == run["file_name"] and read_pdf(p).sha256 == run["sha256"]:
-            return FileResponse(p, media_type="application/pdf")
-    raise HTTPException(404, "original file not kept")
+        return up
+    for p in [SAMPLE_PDFS / run["file_name"], *SETTINGS.test_invoices_dir.rglob("*.pdf"),
+              *(REPO_ROOT / "05_external_pack" / "invoices").glob("*.pdf")]:
+        if p.exists() and p.name == run["file_name"] and read_pdf(p).sha256 == run["sha256"]:
+            return p
+    return None
 
 
 # ----------------------------------------------------------------------------------------- dashboard
@@ -228,7 +268,7 @@ def payables(all_docs):
 
     from .rules.config import processing_date
     today = processing_date()
-    current, buckets, count = 0.0, [0.0] * len(AGING), 0
+    current, buckets, count, items = 0.0, [0.0] * len(AGING), 0, []
     for d in all_docs:
         if d["status"] != "APPROVED" or d["document_type"] != "invoice" or not d["total"]:
             continue
@@ -238,15 +278,23 @@ def payables(all_docs):
         except (TypeError, ValueError):
             due = today                                  # no readable date: treat as due today, not overdue
         late = (today - due).days
+        bucket = None
         if late <= 0:
             current += d["total"]
         else:
             i = next(i for i, (lo, hi) in enumerate(AGING) if hi is None or late <= hi)
             buckets[i] += d["total"]
+            bucket = _bucket_label(AGING[i])
+        items.append({"invoice_id": d.get("invoice_id"), "group": "b" if late > 0 else "a", "bucket": bucket,
+                      "due": due.isoformat(), "days": max(late, 0)})
     return {"total": round(current + sum(buckets), 2), "current": round(current, 2),
-            "overdue": round(sum(buckets), 2), "count": count, "as_of": today.isoformat(),
-            "aging": [{"label": f"{lo}-{hi} days" if hi else f"Over {lo - 1} days", "amount": round(a, 2)}
-                      for (lo, hi), a in zip(AGING, buckets)]}
+            "overdue": round(sum(buckets), 2), "count": count, "as_of": today.isoformat(), "items": items,
+            "aging": [{"label": _bucket_label(b), "amount": round(a, 2)} for b, a in zip(AGING, buckets)]}
+
+
+def _bucket_label(b):
+    lo, hi = b
+    return f"{lo}-{hi} days" if hi else f"Over {lo - 1} days"
 
 
 HOLD_AGING = ((0, 2), (3, 7), (8, 15), (16, None))      # days since the invoice was put on hold
@@ -260,7 +308,7 @@ def on_hold(all_docs):
 
     from .rules.config import processing_date
     today = processing_date()
-    new, buckets, count = 0.0, [0.0] * len(HOLD_AGING), 0
+    new, buckets, count, items = 0.0, [0.0] * len(HOLD_AGING), 0, []
     for d in all_docs:
         if d["status"] not in ("NEEDS_REVIEW", "ON_HOLD") or d["document_type"] != "invoice":
             continue
@@ -272,12 +320,14 @@ def on_hold(all_docs):
         amount = d["total"] or 0
         if waited <= HOLD_NEW_DAYS:
             new += amount
-        buckets[next(i for i, (lo, hi) in enumerate(HOLD_AGING) if hi is None or waited <= hi)] += amount
+        i = next(i for i, (lo, hi) in enumerate(HOLD_AGING) if hi is None or waited <= hi)
+        buckets[i] += amount
+        items.append({"invoice_id": d.get("invoice_id"), "group": "a" if waited <= HOLD_NEW_DAYS else "b",
+                      "bucket": _bucket_label(HOLD_AGING[i]), "days": waited})
     total = sum(buckets)
     return {"total": round(total, 2), "new": round(new, 2), "old": round(total - new, 2), "count": count,
-            "new_days": HOLD_NEW_DAYS, "as_of": today.isoformat(),
-            "aging": [{"label": f"{lo}-{hi} days" if hi else f"Over {lo - 1} days", "amount": round(a, 2)}
-                      for (lo, hi), a in zip(HOLD_AGING, buckets)]}
+            "new_days": HOLD_NEW_DAYS, "as_of": today.isoformat(), "items": items,
+            "aging": [{"label": _bucket_label(b), "amount": round(a, 2)} for b, a in zip(HOLD_AGING, buckets)]}
 
 
 @app.get("/api/stats")
@@ -291,7 +341,8 @@ def stats():
     auto = sum(1 for d in docs if d["status"] in ("APPROVED", "CREDIT_APPLIED", "REJECTED") and not d["review_action"])
     approved_value = sum(d["total"] or 0 for d in docs if d["status"] == "APPROVED" and d["document_type"] == "invoice")
     held_value = sum(d["total"] or 0 for d in docs if d["status"] in ("NEEDS_REVIEW",))
-    secs = [r["seconds"] for r in runs if r["seconds"] is not None]
+    sample_runs = {d["run_id"] for d in docs if d["source"] == "sample"}     # instant, not a real reading time
+    secs = [r["seconds"] for r in runs if r["seconds"] is not None and r["run_id"] not in sample_runs]
     return {"documents": len(docs), "runs": len(runs), "by_status": by,
             "straight_through_pct": round(auto / len(docs) * 100, 1) if docs else None,
             "approved_value": round(approved_value, 2), "held_value": round(held_value, 2),
@@ -304,6 +355,29 @@ def stats():
 def pos():
     with lock:
         return store.all_pos()
+
+
+@app.get("/api/pos/new")
+def new_po():
+    from .rules.config import processing_date
+    with lock:
+        existing = [r[0] for r in store.conn.execute("SELECT po_number FROM purchase_orders")]
+    return {"po_number": po_master.next_number(existing), "today": processing_date().isoformat(),
+            "gst_rates": list(po_master.GST_RATES)}
+
+
+@app.post("/api/pos", status_code=201)
+def add_po(body: dict):
+    with lock:
+        try:
+            po, lines = po_master.clean(body, store)
+        except po_master.POError as e:
+            raise HTTPException(422, {"message": "Fix the highlighted fields", "fields": e.errors}) from e
+        with store.tx() as c:
+            store.add_po(c, po, lines)
+        out = store.po(po["po_number"])
+        out["vendor_name"] = store.vendor(po["vendor_id"])["legal_name"]
+        return out
 
 
 @app.get("/api/vendors")
@@ -370,6 +444,65 @@ def review(invoice_id: int, body: Review):
         return store.invoice(invoice_id)
 
 
+def _linkable(invoice_id):
+    """The held invoice, if a person may link a PO to it: held because its PO couldn't be identified."""
+    inv = store.invoice(invoice_id)
+    if not inv:
+        raise HTTPException(404, "invoice not found")
+    codes = set((inv["status_reason"] or "").split("; "))
+    if inv["status"] != "NEEDS_REVIEW" or inv["document_type"] != "invoice" or not inv["run_id"]:
+        raise HTTPException(409, "only a held invoice that went through the app can have a PO linked")
+    if not codes & PO_PROBLEMS:
+        raise HTTPException(409, "this invoice's PO was identified; approve or reject it instead")
+    return inv
+
+
+@app.get("/api/documents/{invoice_id}/po-candidates")
+def po_candidates(invoice_id: int):
+    """Open POs of the same vendor with money left, best fit first: enough left for the invoice, then closest."""
+    with lock:
+        inv = _linkable(invoice_id)
+        total = inv["total"] or 0
+        out = []
+        for p in store.open_pos_for_vendor(inv["vendor_id"]):
+            if p["remaining"] <= 0:
+                continue
+            out.append({"po_number": p["po_number"], "description": p["description"], "po_date": p["po_date"],
+                        "total": p["total"], "remaining": p["remaining"], "fits": p["remaining"] >= total - 1,
+                        "dated_after_invoice": bool(inv["invoice_date"] and p["po_date"] > inv["invoice_date"]),
+                        "lines": [l["description"] for l in p["lines"]][:3]})
+    out.sort(key=lambda c: (not c["fits"], c["dated_after_invoice"], abs(c["remaining"] - total)))
+    return {"invoice_id": invoice_id, "vendor_id": inv["vendor_id"], "total": total,
+            "quoted": inv["po_numbers"], "candidates": out}
+
+
+class LinkPO(BaseModel):
+    po_number: str
+    note: str = ""
+    reviewer: str = "AP reviewer"
+
+
+@app.post("/api/documents/{invoice_id}/link-po")
+def link_po(invoice_id: int, body: LinkPO):
+    if not body.note.strip():
+        raise HTTPException(400, "a reason is required so the link is auditable")
+    with lock:
+        inv = _linkable(invoice_id)
+        po = store.po(body.po_number.strip())
+        if not po or po["vendor_id"] != inv["vendor_id"] or po["status"] != "OPEN":
+            raise HTTPException(400, "choose one of this vendor's open POs")
+        path = _pdf_path(json.loads(store.run(inv["run_id"])["result_json"]))    # (the lock is already held)
+        page_text = None
+        if path:
+            pdf = read_pdf(path)
+            page_text = "\n".join(p.text for p in pdf.pages) if pdf.mode == "text" else None
+        provider = make_provider(SETTINGS, "replay") if SETTINGS.llm_provider == "replay" else None
+        doc = relink_po(store, inv["run_id"], inv["doc_index"], po["po_number"], body.note.strip(),
+                        body.reviewer, page_text=page_text, provider=provider, settings=SETTINGS)
+        jobs.pop(inv["run_id"], None)              # the live copy of this run is out of date now
+    return {"decision": doc["decision"], "codes": doc["codes"], "headline": doc["headline"], "run_id": inv["run_id"]}
+
+
 class EmailSent(BaseModel):
     to_address: str
     subject: str
@@ -413,6 +546,7 @@ def reset():
     with lock:
         store.reset()
         jobs.clear()
+        load_samples()
     return {"ok": True}
 
 

@@ -109,8 +109,10 @@ def process_file(path, store=None, provider=None, settings=None, use_cache=True,
     docs = outcome.result.documents
     ex.data = {"documents": [d.model_dump() for d in docs], "cached": outcome.cached, "usage": outcome.usage,
                "events": [plain(e) for e in outcome.events]}
+    how = {"replay": " from the answer key (offline mode, no AI call)",
+           "sample": " from the sample data (no AI call)"}.get(outcome.provider)
     ex.summary = (f"{len(docs)} document(s) read via {pdf.mode} path" + (" (from cache)" if outcome.cached else
-                  f" by AI in {outcome.seconds:.1f}s"))
+                  how or f" by AI in {outcome.seconds:.1f}s"))
     file_stage(ex)
 
     page_text = "\n".join(p.text for p in pdf.pages) if pdf.mode == "text" else None
@@ -124,7 +126,7 @@ def process_file(path, store=None, provider=None, settings=None, use_cache=True,
 
 
 def _process_document(i, doc, security, page_text, buyer, store, run, emit, provider=None, settings=None,
-                      use_cache=True):
+                      use_cache=True, linked=None):
     stages = []
 
     def stage(st):
@@ -143,7 +145,10 @@ def _process_document(i, doc, security, page_text, buyer, store, run, emit, prov
         if doc.document_type == "credit_note":
             credit = stage(_timed(apply_credit_note, doc, vendor_id, store))
         elif doc.document_type == "invoice":
-            match = stage(_timed(match_po, doc, vendor_id, store))
+            if linked:                                   # the reviewer's choice, kept in the trace
+                stage(StageResult("po_link", summary=f"{linked['reviewer']} linked {linked['po_number']}: "
+                                                     f"{linked['note']}", data=linked))
+            match = stage(_timed(match_po, doc, vendor_id, store, (linked or {}).get("po_number")))
             recon = stage(_timed(reconcile, doc, match))
     else:
         for name in ("duplicates", "po_match", "reconciliation"):
@@ -197,6 +202,51 @@ def _process_document(i, doc, security, page_text, buyer, store, run, emit, prov
             "vendor_email_to": facts["vendor_email"] if nar["vendor_email"]["body"] else None,
             "security_hold": any(f.details.get("security_hold") for f in security.findings),
             "stages": [d for _, d in stages]}
+
+
+PO_PROBLEMS = {"PO_NOT_FOUND", "PO_VENDOR_MISMATCH", "PO_CLOSED", "PO_NOT_IDENTIFIED", "PO_AMBIGUOUS"}
+
+
+def relink_po(store, run_id, doc_index, po_number, note, reviewer, page_text=None, provider=None, settings=None):
+    """A reviewer links a PO to an invoice held because its PO couldn't be identified. The document's checks run
+    again with that PO (validation, vendor, duplicates, PO match, reconciliation, decision), from the fields
+    already extracted: no new AI reading. The result replaces the held one; the link is recorded as a review.
+    Caller holds the API lock. Returns the new document result."""
+    from .extraction.schema import ExtractedDocument
+    from .rules.model import Finding
+
+    row = store.run(run_id)
+    run = json.loads(row["result_json"])
+    old = next(d for d in run["documents"] if d["doc_index"] == doc_index)
+    stages = {s["stage"]: s for s in run["file_stages"]}
+    doc = ExtractedDocument.model_validate(stages["extraction"]["data"]["documents"][doc_index - 1])
+    sec = stages.get("security") or {}
+    security = StageResult("security", summary=sec.get("summary", ""), data=sec.get("data", {}),
+                           findings=[Finding(f["code"], f["message"], f.get("details") or {}, f.get("severity"))
+                                     for f in sec.get("findings", [])])
+
+    inv = store.conn.execute("SELECT * FROM invoices WHERE run_id=? AND doc_index=?", (run_id, doc_index)).fetchone()
+    inv = dict(inv)
+    linked = {"po_number": po_number, "note": note, "reviewer": reviewer, "at": _now(),
+              "previous_decision": old["decision"], "previous_codes": old["codes"]}
+    with store.tx() as c:                      # out of the way, so the duplicate check doesn't find it
+        c.execute("DELETE FROM allocations WHERE invoice_id=?", (inv["invoice_id"],))
+        c.execute("DELETE FROM invoices WHERE invoice_id=?", (inv["invoice_id"],))
+    new = _process_document(doc_index, doc, security, page_text, store.buyer(), store, run, lambda e: None,
+                            provider, settings or get_settings(), True, linked=linked)
+    new_id = store.conn.execute("SELECT invoice_id FROM invoices WHERE run_id=? AND doc_index=?",
+                                (run_id, doc_index)).fetchone()[0]
+    with store.tx() as c:
+        if inv["source"] != "pipeline":        # a sample stays a sample, and keeps when it arrived
+            c.execute("UPDATE invoices SET source=?, created_at=? WHERE invoice_id=?",
+                      (inv["source"], inv["created_at"], new_id))
+        c.execute("UPDATE reviews SET invoice_id=? WHERE invoice_id=?", (new_id, inv["invoice_id"]))
+        store.review(c, new_id, "link_po", f"Linked {po_number}: {note}", reviewer, inv["status"])
+        run["documents"] = [new if d["doc_index"] == doc_index else d for d in run["documents"]]
+        decisions = [d["decision"] for d in run["documents"]]
+        run["summary"] = {**run.get("summary", {}), "decisions": decisions}
+        store.save_run(c, run)
+    return new
 
 
 def _finish(run, store, emit, t0):

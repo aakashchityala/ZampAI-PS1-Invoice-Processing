@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Check, Copy, Loader2, Mail, Send, Sparkles } from "lucide-react";
 import { api } from "../api";
-import { DECISION, codeSeverity, inr } from "../format";
+import { DECISION, codeSeverity, codeText, inr } from "../format";
 import { Issue, Pill } from "./ui";
 
 function VendorEmail({ runId, doc }) {
@@ -72,7 +72,65 @@ function VendorEmail({ runId, doc }) {
   );
 }
 
-function Review({ runId, doc }) {
+const PO_PROBLEMS = ["PO_NOT_FOUND", "PO_VENDOR_MISMATCH", "PO_CLOSED", "PO_NOT_IDENTIFIED", "PO_AMBIGUOUS"];
+
+// Held because its PO couldn't be identified: the reviewer picks one of the vendor's open POs, with a reason,
+// and every check runs again with it. The person chooses the PO; the rules still decide whether it fits.
+function LinkPO({ inv, onChanged }) {
+  const [data, setData] = useState(null);
+  const [po, setPo] = useState("");
+  const [note, setNote] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api.poCandidates(inv.invoice_id).then((d) => { setData(d); setPo(d.candidates[0]?.po_number || ""); }).catch((x) => setErr(x.message));
+  }, [inv.invoice_id]);
+  if (!data) return err ? <p className="mt-1.5 text-xs text-rose-300">{err}</p> : null;
+  const link = async () => {
+    setErr(""); setBusy(true);
+    try { await api.linkPo(inv.invoice_id, po, note); onChanged?.(); }
+    catch (x) { setErr(x.message); setBusy(false); }
+  };
+  const chosen = data.candidates.find((c) => c.po_number === po);
+  return (
+    <div className="mt-6 rounded-xl border border-white/10 bg-white/[0.03] p-4">
+      <div className="text-sm font-bold">Link a PO</div>
+      <p className="mt-0.5 text-xs text-white/50">
+        {data.quoted ? `The invoice quotes ${data.quoted.replaceAll(";", ", ")}. ` : "The invoice quotes no PO. "}
+        Pick the right one of this vendor's open POs. Every check runs again with it.
+      </p>
+      {data.candidates.length === 0 ? (
+        <p className="mt-3 text-sm text-amber-300">This vendor has no open PO with money left. Ask procurement to raise one, then link it here.</p>
+      ) : (
+        <>
+          <select value={po} onChange={(e) => setPo(e.target.value)} aria-label="PO to link"
+            className="mt-3 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white outline-none focus:border-brand">
+            {data.candidates.map((c) => (
+              <option key={c.po_number} value={c.po_number} className="text-ink">
+                {c.po_number} · {c.description} · {inr(c.remaining)} left{c.fits ? "" : " (not enough)"}
+              </option>
+            ))}
+          </select>
+          {chosen && (
+            <p className={`mt-1.5 text-xs ${chosen.fits && !chosen.dated_after_invoice ? "text-white/50" : "text-amber-300"}`}>
+              {chosen.fits ? `${inr(chosen.remaining)} left covers this invoice (${inr(data.total)}).` : `Only ${inr(chosen.remaining)} left for a ${inr(data.total)} invoice: it will stay on hold.`}
+              {chosen.dated_after_invoice ? " This PO is dated after the invoice." : ""}
+              {chosen.lines?.length ? ` For: ${chosen.lines.join(", ")}.` : ""}
+            </p>
+          )}
+          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why this PO (kept in the record)"
+            className="mt-2 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/35 outline-none focus:border-brand" />
+          <button className="btn-primary mt-2 w-full" disabled={busy || !po} onClick={link}>
+            {busy ? <><Loader2 size={15} className="animate-spin" /> Checking again…</> : "Link PO and check again"}
+          </button>
+        </>
+      )}
+      {err && <p className="mt-1.5 text-xs text-rose-300">{err}</p>}
+    </div>
+  );
+}
+
+function Review({ runId, doc, onChanged }) {
   const [inv, setInv] = useState(null);
   const [note, setNote] = useState("");
   const [err, setErr] = useState("");
@@ -80,7 +138,11 @@ function Review({ runId, doc }) {
     api.documents().then((all) => setInv(all.find((d) => d.run_id === runId && d.doc_index === doc.doc_index)));
   }, [runId, doc.doc_index]);
   if (!inv) return null;
+  const linkable = inv.status === "NEEDS_REVIEW" && (doc.codes || []).some((c) => PO_PROBLEMS.includes(c));
   if (inv.status !== "NEEDS_REVIEW") {
+    if (inv.review_action === "link_po") {
+      return <div className="mt-6 rounded-xl bg-white/5 px-4 py-3 text-sm">{inv.review_note}. The checks ran again with it and decided: <Pill dark status={inv.status} /></div>;
+    }
     return <div className="mt-6 rounded-xl bg-white/5 px-4 py-3 text-sm">You decided: <Pill dark status={inv.status} /> <span className="text-white/60">{inv.review_note}</span></div>;
   }
   const act = async (action) => {
@@ -89,8 +151,10 @@ function Review({ runId, doc }) {
     catch (x) { setErr(x.message); }
   };
   return (
+    <>
+    {linkable && <LinkPO inv={inv} onChanged={onChanged} />}
     <div className="mt-6">
-      <div className="mb-2 text-sm font-bold">Your decision</div>
+      <div className="mb-2 text-sm font-bold">{linkable ? "Or decide without a PO" : "Your decision"}</div>
       <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Reason (kept in the record)"
         className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/35 outline-none focus:border-brand" />
       <div className="mt-2 flex gap-2">
@@ -99,12 +163,16 @@ function Review({ runId, doc }) {
       </div>
       {err && <p className="mt-1.5 text-xs text-rose-300">{err}</p>}
     </div>
+    </>
   );
 }
 
-export default function DecisionCard({ runId, doc, multi }) {
+export default function DecisionCard({ runId, doc, multi, onChanged }) {
   const problems = (doc.codes || []).filter((c) => codeSeverity(c) !== "info");
   const d = DECISION[doc.decision] || {};
+  const review = doc.decision === "NEEDS_REVIEW" && doc.vendor_id;
+  const poProblem = (doc.codes || []).some((c) => PO_PROBLEMS.includes(c));
+  const linked = (doc.stages || []).find((x) => x.stage === "po_link")?.data;
   return (
     <div className={multi ? "mb-8 border-b border-white/10 pb-8 last:mb-0 last:border-0 last:pb-0" : ""}>
       <div className="flex items-center gap-2">
@@ -138,8 +206,16 @@ export default function DecisionCard({ runId, doc, multi }) {
         </>
       )}
 
+      {linked && (
+        <div className="mt-6 rounded-xl bg-white/5 px-4 py-3 text-sm">
+          <div className="font-semibold">PO linked by a reviewer</div>
+          <div className="mt-0.5 text-white/60">{linked.reviewer} linked {linked.po_number}: {linked.note}. Held before because: {(linked.previous_codes || []).filter((c) => codeSeverity(c) !== "info").map(codeText).join(", ") || "its PO was not identified"}. Every check then ran again with this PO.</div>
+        </div>
+      )}
+      {/* For a PO problem, linking the right PO comes before writing to the vendor */}
+      {review && poProblem && <Review runId={runId} doc={doc} onChanged={onChanged} />}
       {doc.vendor_email && <VendorEmail runId={runId} doc={doc} />}
-      {doc.decision === "NEEDS_REVIEW" && doc.vendor_id && <Review runId={runId} doc={doc} />}
+      {review && !poProblem && <Review runId={runId} doc={doc} onChanged={onChanged} />}
     </div>
   );
 }

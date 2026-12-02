@@ -32,7 +32,7 @@ export const STAGE_LABEL = {
   intake: "Open file", security: "Check for hidden text", extraction: "Read invoice with AI",
   validation: "Check fields and maths", vendor: "Check vendor", duplicates: "Check for duplicates",
   po_match: "Find purchase order", reconciliation: "Compare with PO", credit_note: "Link credit note",
-  decision: "Decide", explanation: "Write explanation with AI",
+  decision: "Decide", explanation: "Write explanation with AI", po_link: "PO linked by a reviewer",
 };
 export const FILE_STAGES = ["intake", "security", "extraction"];
 export const DOC_STAGES = {

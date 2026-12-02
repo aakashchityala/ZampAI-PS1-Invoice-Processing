@@ -72,7 +72,7 @@ export default function App() {
   const go = (t, r) => { window.location.hash = `#/${t}${r ? `/${r}` : ""}`; };
   const openFromDashboard = (id) => { setCurrent({ id, live: false }); go("process", id); };
   const reset = async () => {
-    if (!confirm("Start over? This clears processed invoices and added vendors, and restores the original PO balances.")) return;
+    if (!confirm("Start over? This clears processed invoices, added vendors and raised POs, and restores the original PO balances.")) return;
     await api.reset(); setCurrent(null); setRefreshKey((k) => k + 1); go("process");
   };
 
@@ -154,7 +154,7 @@ export default function App() {
         </header>
         <main className="px-4 py-6 sm:px-6 md:px-8">
           {tab === "process" && <ProcessPage current={current} setCurrent={setCurrent} onChange={() => setRefreshKey((k) => k + 1)} />}
-          {tab === "dashboard" && <Dashboard refreshKey={refreshKey} onOpenRun={openFromDashboard} />}
+          {tab === "dashboard" && <Dashboard refreshKey={refreshKey} onOpenRun={openFromDashboard} onChange={() => setRefreshKey((k) => k + 1)} />}
           {tab === "pos" && <PurchaseOrders refreshKey={refreshKey} />}
           {tab === "vendors" && <Vendors refreshKey={refreshKey} />}
         </main>

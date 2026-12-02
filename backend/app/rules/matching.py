@@ -58,12 +58,15 @@ def match_lines(doc, pos, rate):
 
 # --------------------------------------------------------------------------------------------- PO match
 
-def match_po(doc, vendor_id, store):
+def match_po(doc, vendor_id, store, linked_po=None):
+    """linked_po: a PO a reviewer chose for a held invoice. It replaces what the invoice quotes, but goes through
+    exactly the same checks: the person picks the PO, the rules still decide whether the invoice fits it."""
     st = StageResult("po_match")
     rate = tax_rate(doc)
     valid = []
-    if doc.po_references:
-        for ref in doc.po_references:
+    refs = [linked_po] if linked_po else doc.po_references
+    if refs:
+        for ref in refs:
             po = store.po(ref)
             if po is None:
                 st.add("PO_NOT_FOUND", f"{ref} does not exist")
@@ -73,7 +76,7 @@ def match_po(doc, vendor_id, store):
                 st.add("PO_CLOSED", f"{ref} is {po['status'].lower()}")
             else:
                 valid.append(po)
-        how = "stated on invoice"
+        how = "linked by a reviewer" if linked_po else "stated on invoice"
     else:
         valid, how = _infer_po(doc, vendor_id, store, rate, st)
 

@@ -87,6 +87,7 @@ function Steps({ names, stages, active, base, started = {}, idx = 0 }) {
 export default function RunView({ runId, live, onFinished, onBack }) {
   const [s, dispatch] = useReducer(reducer, init);
   const [tab, setTab] = useState(live ? "steps" : "result");
+  const [reload, setReload] = useState(0);           // bumped after a reviewer links a PO: show the re-checked run
 
   useEffect(() => {
     dispatch({ type: "reset" });
@@ -94,10 +95,10 @@ export default function RunView({ runId, live, onFinished, onBack }) {
     if (!runId) return;
     const loadFull = () => api.run(runId).then((run) => { dispatch({ type: "full", run }); setTab("result"); onFinished?.(run); })
       .catch((x) => dispatch({ type: "error", message: x.message }));
-    if (!live) { loadFull(); return; }
+    if (!live || reload) { loadFull(); return; }
     return api.events(runId, dispatch, (broken) => (broken ? setTimeout(loadFull, 500) : loadFull()));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runId, live]);
+  }, [runId, live, reload]);
 
   const active = !s.finished && !s.error;
   const run = s.run;
@@ -157,14 +158,16 @@ export default function RunView({ runId, live, onFinished, onBack }) {
           </div>
         </div>
         <div className="px-6 py-5">
-          {tab === "result" && run && run.documents.map((d) => <DecisionCard key={d.doc_index} runId={run.run_id} doc={d} multi={run.documents.length > 1} />)}
+          {tab === "result" && run && run.documents.map((d) => <DecisionCard key={`${d.doc_index}-${reload}`} runId={run.run_id} doc={d} multi={run.documents.length > 1} onChanged={() => setReload((r) => r + 1)} />)}
 
           {tab === "steps" && (
             <div className="space-y-6">
               <Steps names={FILE_STAGES} stages={s.fileStages} active={active} base={s.base} started={s.started} />
               {docTypes.map((t, i) => {
                 const idx = i + 1;
-                const names = DOC_STAGES[t] || DOC_STAGES.invoice;
+                const base = DOC_STAGES[t] || DOC_STAGES.invoice;
+                // a PO a reviewer linked shows as its own step, just before the PO check it fed
+                const names = (s.docs[idx] || {}).po_link ? base.flatMap((n) => (n === "po_match" ? ["po_link", n] : [n])) : base;
                 return (
                   <div key={idx}>
                     <div className="mb-3 text-xs font-bold uppercase tracking-wider text-white/45">
