@@ -110,12 +110,12 @@ export default function RunView({ runId, live, onFinished, onBack }) {
   const vendor = run?.documents?.[0]?.vendor_name || extracted[0]?.vendor_name;
 
   return (
-    <div className="-mx-6 -my-6 flex min-h-[calc(100vh-61px)] flex-col md:-mx-8 lg:flex-row">
-      <div className="min-w-0 flex-1 px-6 py-6 md:px-8">
+    <div className="-mx-4 -my-6 flex min-h-[calc(100vh-61px)] flex-col sm:-mx-6 md:-mx-8 lg:flex-row">
+      <div className="min-w-0 flex-1 px-4 py-6 sm:px-6 md:px-8">
         <div className="flex flex-wrap items-center gap-3">
           <button onClick={onBack} className="flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-white text-muted hover:text-ink" aria-label="Back to invoices"><ArrowLeft size={17} /></button>
           <div className="min-w-0">
-            <h2 className="truncate text-xl font-extrabold">{title}</h2>
+            <h2 className="break-words text-xl font-extrabold">{title}</h2>
             <div className="text-sm text-muted">{vendor ? <>Vendor: <span className="font-semibold text-ink">{vendor}</span></> : s.meta?.file_name}</div>
           </div>
           <div className="ml-auto flex items-center gap-2">

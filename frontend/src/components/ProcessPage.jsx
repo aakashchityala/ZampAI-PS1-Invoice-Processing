@@ -43,7 +43,7 @@ export default function ProcessPage({ current, setCurrent, onChange }) {
 
   return (
     <div className="space-y-8">
-      <div className="grid gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
         <UploadCard busy={busy} onFile={(f) => start(() => api.upload(f))} />
         <div className="card flex flex-col justify-center p-6">
           <h2 className="text-lg font-extrabold">From PDF to a decision, with the reasons</h2>

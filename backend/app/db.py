@@ -118,10 +118,11 @@ class Store:
             for h in _rows("invoice_history.csv", self.data_dir):
                 cur = c.execute(
                     "INSERT INTO invoices (vendor_id, document_type, invoice_number, invoice_date, po_numbers, "
-                    "subtotal, tax_amount, total, status, status_reason, source) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    "subtotal, tax_amount, total, status, status_reason, source, created_at) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,COALESCE(?, CURRENT_TIMESTAMP))",
                     (h["vendor_id"], "invoice", h["invoice_number"], h["invoice_date"], h["po_number"],
                      _num(h["subtotal"]), _num(h["tax_amount"]), _num(h["total"]), h["status"],
-                     h.get("hold_reason", ""), "history"))
+                     h.get("hold_reason", ""), "history", h.get("processed_on") or None))
                 c.execute("INSERT INTO allocations VALUES (?,?,?)", (cur.lastrowid, h["po_number"], _num(h["total"])))
 
     def reset(self):
@@ -196,7 +197,8 @@ class Store:
     def documents(self, limit=500):
         """Every invoice and credit note on file (seeded history and processed), newest first, for the dashboard."""
         rows = self.conn.execute(
-            "SELECT i.*, v.legal_name AS vendor_name, r.file_name, e.sent_at AS email_sent_at, "
+            "SELECT i.*, v.legal_name AS vendor_name, v.payment_terms_days, r.file_name, "
+            "COALESCE(json_extract(r.summary, '$.security_hold'), 0) AS security_hold, e.sent_at AS email_sent_at, "
             "(SELECT action FROM reviews WHERE invoice_id=i.invoice_id ORDER BY rowid DESC LIMIT 1) AS review_action, "
             "(SELECT note FROM reviews WHERE invoice_id=i.invoice_id ORDER BY rowid DESC LIMIT 1) AS review_note "
             "FROM invoices i LEFT JOIN vendors v ON v.vendor_id=i.vendor_id LEFT JOIN runs r ON r.run_id=i.run_id "

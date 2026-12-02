@@ -19,14 +19,13 @@ function readHash() {
   return { tab: NAV.some(([t]) => t === tab) ? tab : "process", run };
 }
 
-// Header badge: [label, good?, tooltip]. "Live AI" only once a real request to the AI service has succeeded.
+// Header badge, shown only when something needs attention: [label, good?, tooltip], or null.
 const aiBadge = (h) => {
   if (!h.ok) return ["Server offline", false, "The app can't reach its server"];
   if (h.provider === "replay") return ["Offline mode", true, "No AI calls: test invoices are read from the answer key"];
   const a = h.ai || {};
-  if (a.state === "ok") return ["Live AI", true, "Invoices are read by a live AI model"];
   if (a.state === "down") return ["AI unavailable", false, `${a.reason}. Uploads will fail until this is fixed.`];
-  return ["Checking AI…", null, "Checking the AI service answers"];
+  return null;                                     // AI working (or still being checked): nothing to show
 };
 
 export default function App() {
@@ -130,17 +129,17 @@ export default function App() {
       </aside>
 
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-10 flex items-center gap-4 border-b border-line bg-white/95 px-6 py-3.5 backdrop-blur md:px-8">
+        <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-line bg-white/95 px-4 py-3.5 backdrop-blur sm:px-6 md:gap-4 md:px-8">
           <button onClick={toggle} title={open ? "Close menu" : "Open menu"} aria-label={open ? "Close menu" : "Open menu"}
             className="-ml-2 hidden rounded-lg p-2 text-muted transition hover:bg-page hover:text-ink md:block">
             {open ? <PanelLeftClose size={19} /> : <PanelLeftOpen size={19} />}
           </button>
-          <h1 className="text-lg font-extrabold">{TITLES[tab]}</h1>
-          <nav className="flex gap-1 md:hidden">
-            {NAV.map(([t, label]) => <button key={t} onClick={() => go(t)} className={`rounded-lg px-2 py-1 text-sm ${tab === t ? "bg-brand-soft text-brand" : "text-muted"}`}>{label}</button>)}
+          <h1 className="hidden text-lg font-extrabold md:block">{TITLES[tab]}</h1>
+          <nav className="-mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto px-1 md:hidden">
+            {NAV.map(([t, label]) => <button key={t} onClick={() => go(t)} className={`shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm font-semibold ${tab === t ? "bg-brand-soft text-brand" : "text-muted"}`}>{label}</button>)}
           </nav>
-          <div className="ml-auto flex items-center gap-3">
-            {health && (() => {
+          <div className="ml-auto flex shrink-0 items-center gap-3">
+            {health && aiBadge(health) && (() => {
               const [label, good, tip] = aiBadge(health);
               const tone = good === null ? "bg-slate-100 text-slate-500" : good ? "bg-brand-soft text-brand" : "bg-rose-50 text-rose-600";
               const dot = good === null ? "animate-pulse bg-slate-400" : good ? "bg-brand" : "bg-rose-500";
@@ -150,10 +149,10 @@ export default function App() {
                 </span>
               );
             })()}
-            <button className="btn-plain" onClick={reset}><RotateCcw size={15} /> Reset demo</button>
+            <button className="btn-plain" onClick={reset} aria-label="Reset demo"><RotateCcw size={15} /> <span className="hidden sm:inline">Reset demo</span></button>
           </div>
         </header>
-        <main className="px-6 py-6 md:px-8">
+        <main className="px-4 py-6 sm:px-6 md:px-8">
           {tab === "process" && <ProcessPage current={current} setCurrent={setCurrent} onChange={() => setRefreshKey((k) => k + 1)} />}
           {tab === "dashboard" && <Dashboard refreshKey={refreshKey} onOpenRun={openFromDashboard} />}
           {tab === "pos" && <PurchaseOrders refreshKey={refreshKey} />}

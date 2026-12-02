@@ -39,7 +39,7 @@ function AddVendor({ onAdded, onClose }) {
   return (
     <Card title="Add a vendor" icon={Plus} aside={<button type="button" className="rounded-lg p-1.5 text-muted hover:bg-page hover:text-ink" onClick={onClose} aria-label="Close"><X size={18} /></button>}>
       <form onSubmit={submit} className="space-y-5 px-5 pb-5 pt-2">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Field label="Legal name" name="legal_name" placeholder="Sahyadri Packaging Solutions Pvt Ltd" className="lg:col-span-2" {...p} />
           <Field label="GSTIN" name="gstin" placeholder="27AAHCS7741K1ZU" maxLength={15} hint={gstHint} {...p} />
           <Field label="Registered address" name="address" className="lg:col-span-2" {...p} />
@@ -78,10 +78,10 @@ export default function Vendors({ refreshKey }) {
       {adding && <AddVendor onClose={() => setAdding(false)} onAdded={(v) => { setAdding(false); setAdded(v); load(); }} />}
       {added && <div className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">✓ Added {added.vendor_id}, {added.legal_name}. Invoices from this GSTIN are now matched to it.</div>}
       <Card title="Vendor master" icon={Building2} aside={
-        <div className="flex items-center gap-2">
-          <div className="relative">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-0 flex-1 sm:flex-none">
             <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-faint" />
-            <input className="field w-56 pl-8" placeholder="Search name, GSTIN, city" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input className="field w-full pl-8 sm:w-56" placeholder="Search name, GSTIN, city" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
           {!adding && <button className="btn-primary" onClick={() => setAdding(true)}><Plus size={15} /> Add vendor</button>}
         </div>}>

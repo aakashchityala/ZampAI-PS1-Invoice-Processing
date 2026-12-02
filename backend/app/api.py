@@ -218,11 +218,74 @@ def documents():
         return store.documents()
 
 
+AGING = ((1, 15), (16, 30), (31, 45), (46, None))       # days overdue, as accounting tools bucket them
+
+
+def payables(all_docs):
+    """What Kestrel owes: approved invoices not yet paid, split into not yet due and overdue (by how long).
+    Due date = invoice date + the vendor's payment terms, against the processing date."""
+    from datetime import date, timedelta
+
+    from .rules.config import processing_date
+    today = processing_date()
+    current, buckets, count = 0.0, [0.0] * len(AGING), 0
+    for d in all_docs:
+        if d["status"] != "APPROVED" or d["document_type"] != "invoice" or not d["total"]:
+            continue
+        count += 1
+        try:
+            due = date.fromisoformat(d["invoice_date"]) + timedelta(days=d["payment_terms_days"] or 30)
+        except (TypeError, ValueError):
+            due = today                                  # no readable date: treat as due today, not overdue
+        late = (today - due).days
+        if late <= 0:
+            current += d["total"]
+        else:
+            i = next(i for i, (lo, hi) in enumerate(AGING) if hi is None or late <= hi)
+            buckets[i] += d["total"]
+    return {"total": round(current + sum(buckets), 2), "current": round(current, 2),
+            "overdue": round(sum(buckets), 2), "count": count, "as_of": today.isoformat(),
+            "aging": [{"label": f"{lo}-{hi} days" if hi else f"Over {lo - 1} days", "amount": round(a, 2)}
+                      for (lo, hi), a in zip(AGING, buckets)]}
+
+
+HOLD_AGING = ((0, 2), (3, 7), (8, 15), (16, None))      # days since the invoice was put on hold
+HOLD_NEW_DAYS = 2                                        # a reviewer should pick a hold up within this
+
+
+def on_hold(all_docs):
+    """Invoices waiting for a person (held by the pipeline, or on hold in the history), by how long they have
+    waited: a growing old pile means reviewers are the bottleneck and vendors are not being paid."""
+    from datetime import date
+
+    from .rules.config import processing_date
+    today = processing_date()
+    new, buckets, count = 0.0, [0.0] * len(HOLD_AGING), 0
+    for d in all_docs:
+        if d["status"] not in ("NEEDS_REVIEW", "ON_HOLD") or d["document_type"] != "invoice":
+            continue
+        count += 1
+        try:
+            waited = max(0, (today - date.fromisoformat((d["created_at"] or "")[:10])).days)
+        except ValueError:
+            waited = 0
+        amount = d["total"] or 0
+        if waited <= HOLD_NEW_DAYS:
+            new += amount
+        buckets[next(i for i, (lo, hi) in enumerate(HOLD_AGING) if hi is None or waited <= hi)] += amount
+    total = sum(buckets)
+    return {"total": round(total, 2), "new": round(new, 2), "old": round(total - new, 2), "count": count,
+            "new_days": HOLD_NEW_DAYS, "as_of": today.isoformat(),
+            "aging": [{"label": f"{lo}-{hi} days" if hi else f"Over {lo - 1} days", "amount": round(a, 2)}
+                      for (lo, hi), a in zip(HOLD_AGING, buckets)]}
+
+
 @app.get("/api/stats")
 def stats():
     with lock:
-        docs = [d for d in store.documents() if d["source"] == "pipeline"]
+        every = store.documents()
         runs = store.runs()
+    docs = [d for d in every if d["source"] == "pipeline"]
     by = {}
     for d in docs:
         by[d["status"]] = by.get(d["status"], 0) + 1
@@ -234,7 +297,8 @@ def stats():
             "straight_through_pct": round(auto / len(docs) * 100, 1) if docs else None,
             "approved_value": round(approved_value, 2), "held_value": round(held_value, 2),
             "median_seconds": sorted(secs)[len(secs) // 2] if secs else None,
-            "security_holds": sum(1 for r in runs if json.loads(r["summary"] or "{}").get("security_hold"))}
+            "security_holds": sum(1 for r in runs if json.loads(r["summary"] or "{}").get("security_hold")),
+            "payables": payables(every), "on_hold": on_hold(every)}
 
 
 @app.get("/api/pos")
