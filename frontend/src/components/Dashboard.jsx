@@ -232,7 +232,7 @@ export default function Dashboard({ onOpenRun, refreshKey, onChange }) {
           { key: "po_numbers", label: "PO", nowrap: true, render: (r) => <span className="text-muted">{r.po_numbers?.replaceAll(";", ", ")}</span> },
           { key: "total", label: "Amount", right: true, render: (r) => <span className="font-semibold">{inr(r.total)}</span> },
           { key: "status", label: "Status", render: (r) => <div className="flex flex-wrap items-center gap-1.5"><Pill status={r.status} />{!!r.security_hold && <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-600"><ShieldAlert size={12} /> Hidden text</span>}{r.vendor_status === "BLOCKED" && ["APPROVED", "NEEDS_REVIEW"].includes(r.status) && <span className="whitespace-nowrap rounded-full bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-600" title={r.vendor_status_reason}>Vendor blocked</span>}</div> },
-          { key: "why", label: "Notes", render: (r) => <span className="text-[13px] text-muted">{r.review_action ? `Reviewed: ${r.review_note}` : reasons(r)}</span> },
+          { key: "why", label: "Notes", render: (r) => <span className="text-[13px] text-muted">{r.review_action ? `${{ approve: "Approved by a reviewer", reject: "Rejected by a reviewer", hold: "Held by a reviewer", link_po: "PO linked by a reviewer" }[r.review_action] || "Reviewed"}: ${r.review_note}` : reasons(r)}</span> },
           { key: "pdf", label: "", render: (r) => <PdfButton d={r} onPdf={setPdf} /> },
         ]} rows={shown.map((d) => ({ ...d, key: d.invoice_id, onClick: () => open(d), cls: d.source === "history" ? "opacity-70" : "" }))} />
       </Card>

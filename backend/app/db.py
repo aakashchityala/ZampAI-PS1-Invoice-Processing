@@ -315,9 +315,11 @@ class Store:
 
     def set_invoice_status(self, c, invoice_id, status, reason):
         c.execute("UPDATE invoices SET status=?, status_reason=? WHERE invoice_id=?", (status, reason, invoice_id))
+        pos = [r[0] for r in c.execute("SELECT po_number FROM allocations WHERE invoice_id=?", (invoice_id,))]
         if status in CONSUMING:
-            self.auto_close(c, [r[0] for r in c.execute("SELECT po_number FROM allocations WHERE invoice_id=?",
-                                                         (invoice_id,))])
+            self.auto_close(c, pos)
+        else:                                     # budget released (an approval put on hold or rejected)
+            self.auto_reopen(c, pos)
 
     # ------------------------------------------------------------------ PO lifecycle
 
@@ -329,6 +331,17 @@ class Store:
             if p and p["status"] == "OPEN" and p["remaining"] <= 0.5:
                 c.execute("UPDATE purchase_orders SET status='CLOSED' WHERE po_number=?", (n,))
                 self.log_po(c, n, "auto_close", "Fully billed", "system")
+
+    def auto_reopen(self, c, po_numbers):
+        """Undo an auto-close when the approval that used up the budget is taken back. A PO closed by a person
+        stays closed."""
+        for n in set(po_numbers):
+            p = self.po(n)
+            last = c.execute("SELECT action FROM po_changes WHERE po_number=? ORDER BY rowid DESC LIMIT 1",
+                             (n,)).fetchone()
+            if p and p["status"] == "CLOSED" and last and last[0] == "auto_close" and p["remaining"] > 0.5:
+                c.execute("UPDATE purchase_orders SET status='OPEN' WHERE po_number=?", (n,))
+                self.log_po(c, n, "auto_reopen", "An approval against it was taken back", "system")
 
     def set_po_status(self, c, po_number, status, note, by):
         c.execute("UPDATE purchase_orders SET status=? WHERE po_number=?", (status, po_number))

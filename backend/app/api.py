@@ -152,7 +152,9 @@ def _load_run(run_id):
             raise HTTPException(404, "run not found")
         run = json.loads(r["result_json"])
         vendors = {d["vendor_id"]: store.vendor(d["vendor_id"]) for d in run["documents"] if d.get("vendor_id")}
+        now = dict(store.conn.execute("SELECT doc_index, status FROM invoices WHERE run_id=?", (run["run_id"],)).fetchall())
     for d in run["documents"]:
+        d["status_now"] = now.get(d["doc_index"], d["decision"])     # a person may have changed it since
         exp = EXPECTED.get((run.get("source_name") or "", d["doc_index"]))
         d["expected"] = exp["expected_decision"] if exp else None
         _current_vendor(d, vendors.get(d.get("vendor_id")))
@@ -581,31 +583,45 @@ def samples():
 
 
 class Review(BaseModel):
-    action: str            # approve | reject
+    action: str            # approve | reject | hold
     note: str = ""
     reviewer: str = "AP reviewer"
 
 
 @app.post("/api/documents/{invoice_id}/review")
 def review(invoice_id: int, body: Review):
-    if body.action not in ("approve", "reject"):
-        raise HTTPException(400, "action must be approve or reject")
-    if not body.note.strip():
-        raise HTTPException(400, "a reason is required so the decision is auditable")
+    if body.action not in ("approve", "reject", "hold"):
+        raise HTTPException(400, "action must be approve, reject or hold")
     with lock:
         inv = store.invoice(invoice_id)
         if not inv:
             raise HTTPException(404, "invoice not found")
-        if inv["status"] != "NEEDS_REVIEW":
-            raise HTTPException(409, f"only invoices on hold can be reviewed (this one is {inv['status']})")
+        signing_off = body.action == "approve" and inv["status"] == "APPROVED"
+        if signing_off and not body.note.strip():          # a person confirming what the checks passed
+            body.note = "Signed off: all checks passed"
+        if not body.note.strip():
+            raise HTTPException(400, "a reason is required so the decision is auditable")
+        # what a person may do from each status: stop an approved invoice (hold or reject), decide a held one.
+        # A rejected one is never paid anyway: the rules reject only hard errors, so the vendor must send a
+        # corrected invoice or a credit note. Paid and credited documents are history.
+        # hold on a held invoice parks it with a reason ("waiting for the GRN"): it stays held, the note is recorded
+        allowed = {"APPROVED": ("approve", "hold", "reject"), "NEEDS_REVIEW": ("approve", "hold", "reject")}.get(inv["status"], ())
+        if signing_off and _last_review(invoice_id) == "approve":
+            raise HTTPException(409, "already approved by a reviewer")
+        if inv["document_type"] != "invoice" or body.action not in allowed:
+            what = {"approve": "approved", "reject": "rejected", "hold": "put on hold"}[body.action]
+            raise HTTPException(409, f"a {inv['status'].lower().replace('_', ' ')} {inv['document_type'].replace('_', ' ')} "
+                                     f"can't be {what}")
         vendor = store.vendor(inv["vendor_id"]) or {}
         if body.action == "approve" and vendor.get("status") == "BLOCKED":
             raise HTTPException(409, f"{vendor['legal_name']} is blocked ({vendor['status_reason']}): unblock the "
                                      "vendor first, or reject the invoice")
-        new = "APPROVED" if body.action == "approve" else "REJECTED"
+        new = {"approve": "APPROVED", "reject": "REJECTED", "hold": "NEEDS_REVIEW"}[body.action]
+        reason = (f"Held by a reviewer: {body.note.strip()}" if body.action == "hold"
+                  else f"Reviewed: {body.note.strip()}")
         with store.tx() as c:
             store.review(c, invoice_id, body.action, body.note.strip(), body.reviewer, inv["status"])
-            store.set_invoice_status(c, invoice_id, new, f"Reviewed: {body.note.strip()}")
+            store.set_invoice_status(c, invoice_id, new, reason)
         return store.invoice(invoice_id)
 
 
@@ -666,6 +682,12 @@ def link_po(invoice_id: int, body: LinkPO):
                         body.reviewer, page_text=page_text, provider=provider, settings=SETTINGS)
         jobs.pop(inv["run_id"], None)              # the live copy of this run is out of date now
     return {"decision": doc["decision"], "codes": doc["codes"], "headline": doc["headline"], "run_id": inv["run_id"]}
+
+
+def _last_review(invoice_id):
+    r = store.conn.execute("SELECT action FROM reviews WHERE invoice_id=? ORDER BY rowid DESC LIMIT 1",
+                           (invoice_id,)).fetchone()
+    return r[0] if r else None
 
 
 class EmailSent(BaseModel):

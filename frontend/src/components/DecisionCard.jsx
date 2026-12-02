@@ -130,38 +130,61 @@ function LinkPO({ inv, onChanged }) {
   );
 }
 
-function Review({ runId, doc, onChanged }) {
-  const [inv, setInv] = useState(null);
+const BY_PERSON = { approve: "Approved by a reviewer", reject: "Rejected by a reviewer", hold: "Put on hold by a reviewer" };
+const field = "w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/35 outline-none focus:border-brand";
+
+// What a person can do now, from the invoice's current status (which may differ from what the checks decided):
+// a held invoice is approved or rejected (or gets a PO linked); an approved one can still be stopped, put on hold
+// or rejected, when something the checks can't see is wrong. A rejected one stays rejected: the vendor sends a
+// corrected invoice or a credit note.
+function Review({ inv, doc, onChanged }) {
   const [note, setNote] = useState("");
   const [err, setErr] = useState("");
-  useEffect(() => {
-    api.documents().then((all) => setInv(all.find((d) => d.run_id === runId && d.doc_index === doc.doc_index)));
-  }, [runId, doc.doc_index]);
-  if (!inv) return null;
+  const [busy, setBusy] = useState(false);
+  if (!inv || inv.document_type !== "invoice") return null;
   const linkable = inv.status === "NEEDS_REVIEW" && (doc.codes || []).some((c) => PO_PROBLEMS.includes(c));
   const blocked = inv.vendor_status === "BLOCKED";
-  if (inv.status !== "NEEDS_REVIEW") {
-    if (inv.review_action === "link_po") {
-      return <div className="mt-6 rounded-xl bg-white/5 px-4 py-3 text-sm">{inv.review_note}. The checks ran again with it and decided: <Pill dark status={inv.status} /></div>;
-    }
-    return <div className="mt-6 rounded-xl bg-white/5 px-4 py-3 text-sm">You decided: <Pill dark status={inv.status} /> <span className="text-white/60">{inv.review_note}</span></div>;
-  }
+  // On an invoice the checks approved, Approve is a person signing it off (once); hold and reject stay possible.
+  const signedOff = inv.status === "APPROVED" && inv.review_action === "approve";
   const act = async (action) => {
-    setErr("");
-    try { setInv({ ...(await api.review(inv.invoice_id, action, note)), review_note: note }); }
-    catch (x) { setErr(x.message); }
+    setErr(""); setBusy(true);
+    try { await api.review(inv.invoice_id, action, note); onChanged?.(); }
+    catch (x) { setErr(x.message); setBusy(false); }
   };
+  const last = inv.review_action === "link_po"
+    ? <>{inv.review_note}. The checks ran again with it and decided: <Pill dark status={inv.status} /></>
+    : BY_PERSON[inv.review_action] ? <><b>{BY_PERSON[inv.review_action]}:</b> <span className="text-white/60">{inv.review_note}</span></> : null;
+  const record = last && <div className="mt-6 rounded-xl bg-white/5 px-4 py-3 text-sm">{last}</div>;
+  const reason = <input value={note} onChange={(e) => setNote(e.target.value)} className={field}
+    placeholder={inv.status === "APPROVED" && !signedOff ? "Reason (needed to hold or reject; optional to approve)" : "Reason (kept in the record)"} />;
+
+  // The same three buttons on every invoice; what isn't possible from the current status is greyed out.
+  const can = { APPROVED: signedOff ? ["hold", "reject"] : ["approve", "hold", "reject"], NEEDS_REVIEW: ["approve", "hold", "reject"] }[inv.status] || [];
+  const why = {
+    APPROVED: signedOff
+      ? "Signed off. You can still hold or reject it if something the checks can't see is wrong; its PO budget is released."
+      : "Every check passed. Approve to sign it off, or hold or reject it if something the checks can't see is wrong (goods not received, work disputed, a fraud warning).",
+    NEEDS_REVIEW: blocked ? `This vendor has since been blocked (${inv.vendor_status_reason}). It can only be rejected until the vendor is unblocked.`
+      : "Approve or reject it, or press Hold to keep it on hold with a reason (e.g. waiting for the GRN or the vendor's reply).",
+    REJECTED: "Rejected invoices stay rejected: the checks reject only hard errors (maths, tax, blocked vendor, duplicate), so the vendor sends a corrected invoice or a credit note.",
+  }[inv.status];
+  const btn = (action, label, cls) => (
+    <button className={`${cls} flex-1`} disabled={busy || !can.includes(action) || (action === "approve" && blocked)} onClick={() => act(action)}
+      title={can.includes(action) ? undefined : action === "approve" && signedOff ? "Already approved by a reviewer" : `Not possible while the invoice is ${inv.status.toLowerCase().replace("_", " ")}`}>
+      {action === "approve" && signedOff ? "Approved ✓" : label}</button>
+  );
   return (
     <>
+    {record}
     {linkable && <LinkPO inv={inv} onChanged={onChanged} />}
     <div className="mt-6">
       <div className="mb-2 text-sm font-bold">{linkable ? "Or decide without a PO" : "Your decision"}</div>
-      {blocked && <p className="mb-2 rounded-lg bg-rose-400/15 px-3 py-2 text-xs text-rose-200">This vendor has since been blocked ({inv.vendor_status_reason}). It can only be rejected until the vendor is unblocked.</p>}
-      <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Reason (kept in the record)"
-        className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/35 outline-none focus:border-brand" />
+      {why && <p className={`mb-2 rounded-lg px-3 py-2 text-xs ${blocked && inv.status === "NEEDS_REVIEW" ? "bg-rose-400/15 text-rose-200" : "bg-white/5 text-white/55"}`}>{why}</p>}
+      {can.length > 0 && reason}
       <div className="mt-2 flex gap-2">
-        <button className="btn-dark flex-1" onClick={() => act("reject")}>Reject</button>
-        <button className="btn-primary flex-1" disabled={blocked} onClick={() => act("approve")}>Approve</button>
+        {btn("approve", "Approve", "btn-primary")}
+        {btn("hold", "Hold", "btn-dark")}
+        {btn("reject", "Reject", "btn-dark")}
       </div>
       {err && <p className="mt-1.5 text-xs text-rose-300">{err}</p>}
     </div>
@@ -170,16 +193,24 @@ function Review({ runId, doc, onChanged }) {
 }
 
 export default function DecisionCard({ runId, doc, multi, onChanged }) {
+  const [inv, setInv] = useState(null);                // the invoice as it stands now (a person may have changed it)
+  useEffect(() => {
+    if (!doc.vendor_id) return;
+    api.documents().then((all) => setInv(all.find((x) => x.run_id === runId && x.doc_index === doc.doc_index) || null)).catch(() => {});
+  }, [runId, doc.doc_index, doc.vendor_id]);
   const problems = (doc.codes || []).filter((c) => codeSeverity(c) !== "info");
-  const d = DECISION[doc.decision] || {};
-  const review = doc.decision === "NEEDS_REVIEW" && doc.vendor_id;
+  const now = inv?.status && DECISION[inv.status] ? inv.status : doc.decision;
+  const d = DECISION[now] || {};
+  const overridden = now !== doc.decision;
+  const review = !!doc.vendor_id;
   const poProblem = (doc.codes || []).some((c) => PO_PROBLEMS.includes(c));
   const linked = (doc.stages || []).find((x) => x.stage === "po_link")?.data;
   return (
     <div className={multi ? "mb-8 border-b border-white/10 pb-8 last:mb-0 last:border-0 last:pb-0" : ""}>
       <div className="flex items-center gap-2">
         <span className={`h-2.5 w-2.5 rounded-full ${d.dot}`} />
-        <span className="text-xl font-extrabold">{doc.decision === "NEEDS_REVIEW" ? "Needs review" : d.label}</span>
+        <span className="text-xl font-extrabold">{now === "NEEDS_REVIEW" ? "Needs review" : d.label}</span>
+        {overridden && <span className="text-xs text-white/50">by a reviewer · the checks said {DECISION[doc.decision]?.label.toLowerCase()}</span>}
         {doc.expected && (
           <span className={`ml-auto text-xs font-semibold ${doc.expected === doc.decision ? "text-emerald-300" : "text-rose-300"}`}>
             {doc.expected === doc.decision ? "✓ expected result" : `expected ${DECISION[doc.expected]?.label.toLowerCase()}`}
@@ -194,12 +225,14 @@ export default function DecisionCard({ runId, doc, multi, onChanged }) {
         <div className="num mt-0.5 text-2xl font-extrabold">{inr(doc.total)}</div>
       </div>
 
-      <div className="mt-6 text-xs font-bold uppercase tracking-wider text-white/45">Why</div>
+      <div className="mt-6 text-xs font-bold uppercase tracking-wider text-white/45">{overridden ? "What the checks found" : "Why"}</div>
       <p className="mt-1.5 text-[14px] leading-relaxed text-white/90">{doc.explanation}</p>
       {doc.explanation_source === "ai" && <p className="mt-1.5 flex items-center gap-1.5 text-xs text-[#a99ff7]"><Sparkles size={12} /> Written by AI, every figure checked</p>}
 
-      <div className="mt-6 text-xs font-bold uppercase tracking-wider text-white/45">Next step</div>
-      <p className="mt-1.5 text-[14px] leading-relaxed text-white/90">{doc.next_action}</p>
+      {!overridden && <>
+        <div className="mt-6 text-xs font-bold uppercase tracking-wider text-white/45">Next step</div>
+        <p className="mt-1.5 text-[14px] leading-relaxed text-white/90">{doc.next_action}</p>
+      </>}
 
       {problems.length > 0 && (
         <>
@@ -215,9 +248,9 @@ export default function DecisionCard({ runId, doc, multi, onChanged }) {
         </div>
       )}
       {/* For a PO problem, linking the right PO comes before writing to the vendor */}
-      {review && poProblem && <Review runId={runId} doc={doc} onChanged={onChanged} />}
+      {review && poProblem && <Review inv={inv} doc={doc} onChanged={onChanged} />}
       {doc.vendor_email && <VendorEmail runId={runId} doc={doc} />}
-      {review && !poProblem && <Review runId={runId} doc={doc} onChanged={onChanged} />}
+      {review && !poProblem && <Review inv={inv} doc={doc} onChanged={onChanged} />}
     </div>
   );
 }

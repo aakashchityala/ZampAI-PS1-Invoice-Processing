@@ -90,3 +90,62 @@ def test_qc_pack_ambiguous_po_is_resolved_by_linking(client):
                json={"po_number": cands[0]["po_number"], "note": "Requester confirmed which order this delivery was"})
     assert r.status_code == 200 and "PO_AMBIGUOUS" not in r.json()["codes"]
     print("INV_13 after linking", cands[0]["po_number"], "->", r.json()["decision"], r.json()["codes"])
+
+
+def test_a_person_can_stop_an_approved_invoice(client):
+    """Clean on paper, but the goods never came: hold it, or reject it. Its PO budget is released, and a PO the
+    approval had closed opens again."""
+    c, api = client
+    ok = held(c, "MCR/26-27/0141")                             # approved sample
+    assert ok["status"] == "APPROVED"
+    before = api.store.po("PO-2026-0201")["consumed"]
+    assert c.post(f"/api/documents/{ok['invoice_id']}/review", json={"action": "hold", "note": ""}).status_code == 400
+    r = c.post(f"/api/documents/{ok['invoice_id']}/review", json={"action": "hold", "note": "Goods not received yet"})
+    assert r.status_code == 200 and r.json()["status"] == "NEEDS_REVIEW"
+    assert api.store.po("PO-2026-0201")["consumed"] == round(before - ok["total"], 2)
+    assert any(d["invoice_number"] == "MCR/26-27/0141" for d in c.get("/api/documents").json() if d["status"] == "NEEDS_REVIEW")
+    r = c.post(f"/api/documents/{ok['invoice_id']}/review", json={"action": "approve", "note": "GRN arrived"})
+    assert r.json()["status"] == "APPROVED"
+    r = c.post(f"/api/documents/{ok['invoice_id']}/review", json={"action": "reject", "note": "Requester disputes it"})
+    assert r.json()["status"] == "REJECTED"
+    # a rejected invoice is not reopened or approved by hand
+    assert c.post(f"/api/documents/{ok['invoice_id']}/review", json={"action": "approve", "note": "x"}).status_code == 409
+    assert c.post(f"/api/documents/{ok['invoice_id']}/review", json={"action": "hold", "note": "x"}).status_code == 409
+
+
+def test_taking_back_an_approval_reopens_the_po_it_auto_closed(client):
+    c, api = client
+    po = c.post("/api/pos", json={"vendor_id": "V201", "po_date": "2026-11-01", "department": "Admin",
+                                   "description": "Exactly enough coffee", "tax_rate_pct": 18,
+                                   "lines": [{"description": "Arabica roasted beans, 1 kg pack", "hsn_sac": "0901",
+                                              "qty": 150, "uom": "PACK", "unit_price": 500}]}).json()
+    d = held(c, "MCR/26-27/0152")                              # 150 packs, quotes a PO that doesn't exist
+    assert c.post(f"/api/documents/{d['invoice_id']}/link-po",
+                  json={"po_number": po["po_number"], "note": "Right order"}).json()["decision"] == "APPROVED"
+    assert api.store.po(po["po_number"])["status"] == "CLOSED"           # used up, so closed
+    d = held(c, "MCR/26-27/0152")
+    c.post(f"/api/documents/{d['invoice_id']}/review", json={"action": "hold", "note": "Quality issue reported"})
+    p = api.store.po(po["po_number"])
+    assert p["status"] == "OPEN" and p["remaining"] == p["total"]
+    assert api.store.po_changes(po["po_number"])[0]["action"] == "auto_reopen"
+
+
+def test_a_person_signs_off_an_invoice_the_checks_approved(client):
+    c, api = client
+    ok = held(c, "KWS-2026-0092")                              # approved by the checks
+    r = c.post(f"/api/documents/{ok['invoice_id']}/review", json={"action": "approve", "note": ""})
+    assert r.status_code == 200 and r.json()["status"] == "APPROVED"
+    after = held(c, "KWS-2026-0092")
+    assert (after["review_action"], after["review_note"]) == ("approve", "Signed off: all checks passed")
+    again = c.post(f"/api/documents/{ok['invoice_id']}/review", json={"action": "approve", "note": "again"})
+    assert again.status_code == 409                            # once is enough
+    assert c.post(f"/api/documents/{ok['invoice_id']}/review", json={"action": "hold", "note": "GRN missing"}).status_code == 200
+
+
+def test_hold_on_a_held_invoice_parks_it_with_a_reason(client):
+    c, _ = client
+    d = held(c, "NSF/2026/0401")
+    r = c.post(f"/api/documents/{d['invoice_id']}/review", json={"action": "hold", "note": "Waiting for revised PO from procurement"})
+    assert r.status_code == 200 and r.json()["status"] == "NEEDS_REVIEW"
+    after = held(c, "NSF/2026/0401")
+    assert (after["review_action"], after["review_note"]) == ("hold", "Waiting for revised PO from procurement")

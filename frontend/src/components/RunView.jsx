@@ -120,7 +120,7 @@ export default function RunView({ runId, live, onFinished, onBack }) {
             <div className="text-sm text-muted">{vendor ? <>Vendor: <span className="font-semibold text-ink">{vendor}</span></> : s.meta?.file_name}</div>
           </div>
           <div className="ml-auto flex items-center gap-2">
-            {run?.documents?.map((d) => <Pill key={d.doc_index} status={d.decision} big />)}
+            {run?.documents?.map((d) => <Pill key={d.doc_index} status={d.status_now || d.decision} big />)}
             {active && <span className="flex items-center gap-2 rounded-full bg-brand-soft px-3 py-1 text-sm font-semibold text-brand"><Loader2 size={14} className="animate-spin" /> Processing{s.base != null && <Elapsed since={s.base} />}</span>}
           </div>
         </div>
