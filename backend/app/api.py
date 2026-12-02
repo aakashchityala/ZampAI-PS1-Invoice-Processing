@@ -7,6 +7,9 @@
     GET  /api/documents            every invoice on file, for the dashboard
     GET  /api/stats  /api/pos  /api/samples  /api/health
     GET  /api/vendors              the vendor master     POST /api/vendors   add a vendor (validated, see vendors.py)
+    PUT  /api/vendors/{id}         edit (GSTIN fixed; bank changes need a verification note)
+    DELETE /api/vendors/{id}       only with no invoices or POs; otherwise block it
+    GET  /api/vendors/{id}/changes the change log
     GET  /api/pos/new              next PO number         POST /api/pos       raise a PO (validated, see purchase_orders.py)
     POST /api/documents/{invoice_id}/review   a person approves or rejects a held invoice
     GET  /api/documents/{invoice_id}/po-candidates   open POs a held invoice could belong to
@@ -142,13 +145,32 @@ def _start(path, file_name, source_name):
 def _load_run(run_id):
     with lock:
         r = store.run(run_id)
-    if not r:
-        raise HTTPException(404, "run not found")
-    run = json.loads(r["result_json"])
+        if not r:
+            raise HTTPException(404, "run not found")
+        run = json.loads(r["result_json"])
+        vendors = {d["vendor_id"]: store.vendor(d["vendor_id"]) for d in run["documents"] if d.get("vendor_id")}
     for d in run["documents"]:
         exp = EXPECTED.get((run.get("source_name") or "", d["doc_index"]))
         d["expected"] = exp["expected_decision"] if exp else None
+        _current_vendor(d, vendors.get(d.get("vendor_id")))
     return run
+
+
+def _current_vendor(d, v):
+    """A run is stored as it was decided. Shown (and emailed) with the vendor master as it is now: a renamed
+    vendor shows its new name, and a vendor email goes to the remittance address on file today, never an old one."""
+    if not v:
+        return
+    old, new = d.get("vendor_name") or "", v["legal_name"]
+    if old and old != new:
+        for k in ("explanation", "next_action", "headline"):
+            if isinstance(d.get(k), str):
+                d[k] = d[k].replace(old, new)
+        if d.get("vendor_email"):
+            d["vendor_email"] = {k: (x.replace(old, new) if isinstance(x, str) else x) for k, x in d["vendor_email"].items()}
+    d["vendor_name"] = new
+    if d.get("vendor_email_to"):
+        d["vendor_email_to"] = v["remit_email"]
 
 
 # ----------------------------------------------------------------------------------------- runs
@@ -405,6 +427,50 @@ def add_vendor(body: dict):
         return store.vendor(v["vendor_id"])
 
 
+@app.put("/api/vendors/{vendor_id}")
+def edit_vendor(vendor_id: str, body: dict):
+    with lock:
+        current = store.vendor(vendor_id)
+        if not current:
+            raise HTTPException(404, "vendor not found")
+        try:
+            new, changes, note = vendor_master.update(body, current, store.vendors(), store.buyer()["gstin"])
+        except vendor_master.VendorError as e:
+            msg = e.errors.pop("form", None) or "Fix the highlighted fields"
+            raise HTTPException(422, {"message": msg, "fields": e.errors}) from e
+        with store.tx() as c:
+            store.update_vendor(c, new, changes, note, str(body.get("changed_by") or "AP reviewer"))
+        return {**store.vendor(vendor_id), "changed": [k for k, _, _ in changes]}
+
+
+@app.get("/api/vendors/{vendor_id}/changes")
+def vendor_changes(vendor_id: str):
+    with lock:
+        rows = store.vendor_changes(vendor_id)
+        usage = store.vendor_usage(vendor_id)
+    return {"usage": usage, "changes": [{**r, "field_label": vendor_master.LABELS.get(r["field"], r["field"]),
+                                         "old_value": vendor_master.masked(r["field"], r["old_value"]),
+                                         "new_value": vendor_master.masked(r["field"], r["new_value"])} for r in rows]}
+
+
+@app.delete("/api/vendors/{vendor_id}")
+def delete_vendor(vendor_id: str):
+    """Only a vendor with nothing on file (added by mistake, say). Anyone else has history that must stay
+    auditable, so they are blocked instead."""
+    with lock:
+        if not store.vendor(vendor_id):
+            raise HTTPException(404, "vendor not found")
+        u = store.vendor_usage(vendor_id)
+        if u["invoices"] or u["pos"]:
+            parts = [f"{n} {w}{'' if n == 1 else 's'}" for n, w in ((u["invoices"], "invoice"), (u["pos"], "PO")) if n]
+            raise HTTPException(409, f"{vendor_id} has {' and '.join(parts)} on file, so deleting it would break the "
+                                     "audit trail. Block the vendor instead.")
+        with store.tx() as c:
+            c.execute("DELETE FROM vendors WHERE vendor_id=?", (vendor_id,))
+            c.execute("DELETE FROM vendor_changes WHERE vendor_id=?", (vendor_id,))
+    return {"ok": True}
+
+
 @app.get("/api/samples")
 def samples():
     out = []
@@ -437,6 +503,10 @@ def review(invoice_id: int, body: Review):
             raise HTTPException(404, "invoice not found")
         if inv["status"] != "NEEDS_REVIEW":
             raise HTTPException(409, f"only invoices on hold can be reviewed (this one is {inv['status']})")
+        vendor = store.vendor(inv["vendor_id"]) or {}
+        if body.action == "approve" and vendor.get("status") == "BLOCKED":
+            raise HTTPException(409, f"{vendor['legal_name']} is blocked ({vendor['status_reason']}): unblock the "
+                                     "vendor first, or reject the invoice")
         new = "APPROVED" if body.action == "approve" else "REJECTED"
         with store.tx() as c:
             store.review(c, invoice_id, body.action, body.note.strip(), body.reviewer, inv["status"])

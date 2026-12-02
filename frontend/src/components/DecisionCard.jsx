@@ -139,6 +139,7 @@ function Review({ runId, doc, onChanged }) {
   }, [runId, doc.doc_index]);
   if (!inv) return null;
   const linkable = inv.status === "NEEDS_REVIEW" && (doc.codes || []).some((c) => PO_PROBLEMS.includes(c));
+  const blocked = inv.vendor_status === "BLOCKED";
   if (inv.status !== "NEEDS_REVIEW") {
     if (inv.review_action === "link_po") {
       return <div className="mt-6 rounded-xl bg-white/5 px-4 py-3 text-sm">{inv.review_note}. The checks ran again with it and decided: <Pill dark status={inv.status} /></div>;
@@ -155,11 +156,12 @@ function Review({ runId, doc, onChanged }) {
     {linkable && <LinkPO inv={inv} onChanged={onChanged} />}
     <div className="mt-6">
       <div className="mb-2 text-sm font-bold">{linkable ? "Or decide without a PO" : "Your decision"}</div>
+      {blocked && <p className="mb-2 rounded-lg bg-rose-400/15 px-3 py-2 text-xs text-rose-200">This vendor has since been blocked ({inv.vendor_status_reason}). It can only be rejected until the vendor is unblocked.</p>}
       <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Reason (kept in the record)"
         className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/35 outline-none focus:border-brand" />
       <div className="mt-2 flex gap-2">
         <button className="btn-dark flex-1" onClick={() => act("reject")}>Reject</button>
-        <button className="btn-primary flex-1" onClick={() => act("approve")}>Approve</button>
+        <button className="btn-primary flex-1" disabled={blocked} onClick={() => act("approve")}>Approve</button>
       </div>
       {err && <p className="mt-1.5 text-xs text-rose-300">{err}</p>}
     </div>

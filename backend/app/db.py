@@ -47,6 +47,9 @@ CREATE TABLE IF NOT EXISTS run_stages (
   data_json TEXT, ms INTEGER);
 CREATE TABLE IF NOT EXISTS reviews (
   invoice_id INTEGER, action TEXT, note TEXT, reviewer TEXT, previous_status TEXT, at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS vendor_changes (
+  vendor_id TEXT, field TEXT, old_value TEXT, new_value TEXT, note TEXT, changed_by TEXT,
+  changed_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS vendor_emails (
   run_id TEXT, doc_index INTEGER, to_address TEXT, subject TEXT, sent_at TEXT DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (run_id, doc_index));
@@ -96,7 +99,7 @@ class Store:
         """Load master data and invoice history from the data folder (a clean, known demo state)."""
         with self.tx() as c:
             for t in ("buyer", "vendors", "purchase_orders", "po_lines", "invoices", "allocations", "runs",
-                      "run_stages", "reviews", "vendor_emails"):
+                      "run_stages", "reviews", "vendor_emails", "vendor_changes"):
                 c.execute(f"DELETE FROM {t}")
             b = _rows("buyer.csv", self.data_dir)[0]
             c.execute("INSERT INTO buyer VALUES (?,?,?,?,?)", (b["gstin"], b["name"], b["address"], b["state"],
@@ -177,6 +180,24 @@ class Store:
                 po["po_number"], l["line_no"], l["item_code"], l["description"], l["hsn_sac"], l["qty"], l["uom"],
                 l["unit_price"], l["line_amount"]))
 
+    def update_vendor(self, c, v, changes, note, by):
+        c.execute("UPDATE vendors SET legal_name=?, address=?, city=?, payment_terms_days=?, contact_phone=?, "
+                  "remit_email=?, bank_name=?, account_number=?, ifsc=?, status=?, status_reason=? WHERE vendor_id=?",
+                  (v["legal_name"], v["address"], v["city"], v["payment_terms_days"], v["contact_phone"],
+                   v["remit_email"], v["bank_name"], v["account_number"], v["ifsc"], v["status"], v["status_reason"],
+                   v["vendor_id"]))
+        for field, old, new in changes:
+            c.execute("INSERT INTO vendor_changes (vendor_id, field, old_value, new_value, note, changed_by) "
+                      "VALUES (?,?,?,?,?,?)", (v["vendor_id"], field, "" if old is None else str(old), str(new), note, by))
+
+    def vendor_usage(self, vendor_id):
+        q = lambda t: self.conn.execute(f"SELECT COUNT(*) FROM {t} WHERE vendor_id=?", (vendor_id,)).fetchone()[0]  # noqa: E731
+        return {"invoices": q("invoices"), "pos": q("purchase_orders")}
+
+    def vendor_changes(self, vendor_id):
+        return [dict(r) for r in self.conn.execute(
+            "SELECT * FROM vendor_changes WHERE vendor_id=? ORDER BY rowid DESC", (vendor_id,))]
+
     def vendor(self, vendor_id):
         r = self.conn.execute("SELECT * FROM vendors WHERE vendor_id=?", (vendor_id,)).fetchone()
         return dict(r) if r else None
@@ -232,7 +253,8 @@ class Store:
     def documents(self, limit=500):
         """Every invoice and credit note on file (seeded history and processed), newest first, for the dashboard."""
         rows = self.conn.execute(
-            "SELECT i.*, v.legal_name AS vendor_name, v.payment_terms_days, r.file_name, "
+            "SELECT i.*, v.legal_name AS vendor_name, v.payment_terms_days, v.status AS vendor_status, "
+            "v.status_reason AS vendor_status_reason, r.file_name, "
             "COALESCE(json_extract(r.summary, '$.security_hold'), i.source = 'sample' AND "
             "(i.status_reason LIKE '%HIDDEN_TEXT%' OR i.status_reason LIKE '%PROMPT_INJECTION%')) AS security_hold, e.sent_at AS email_sent_at, "
             "(SELECT action FROM reviews WHERE invoice_id=i.invoice_id ORDER BY rowid DESC LIMIT 1) AS review_action, "

@@ -40,7 +40,9 @@ def clean(raw, existing, buyer_gstin):
         e["legal_name"] = "A vendor with this name is already in the master"
 
     g = v["gstin"]
-    if not gstin_valid(g):
+    if g == "__SKIP__":                         # update() reuses these checks; the GSTIN never changes there
+        pass
+    elif not gstin_valid(g):
         e["gstin"] = "Not a valid GSTIN (15 characters, and the last one is a check digit)"
     elif g[:2] not in STATES:
         e["gstin"] = f"State code {g[:2]} is not an Indian state"
@@ -76,9 +78,76 @@ def clean(raw, existing, buyer_gstin):
 
     if e:
         raise VendorError(e)
+    if g == "__SKIP__":
+        return v
     v["pan"], v["state_code"], v["state"] = g[2:12], g[:2], STATES[g[:2]]
     v["status"], v["status_reason"] = "APPROVED", ""
     return v
+
+
+EDITABLE = ("legal_name", "address", "city", "payment_terms_days", "contact_phone", "remit_email", "bank_name",
+            "account_number", "ifsc", "status", "status_reason")
+BANK = ("bank_name", "account_number", "ifsc")
+LABELS = {"legal_name": "Legal name", "address": "Address", "city": "City", "payment_terms_days": "Payment terms",
+          "contact_phone": "Phone", "remit_email": "Remittance email", "bank_name": "Bank",
+          "account_number": "Account number", "ifsc": "IFSC", "status": "Status", "status_reason": "Blocked because"}
+
+
+def update(raw, current, existing, buyer_gstin):
+    """Edit a vendor. Returns (row to save, [(field, old, new)]), or raises VendorError.
+
+    Only the fields that change are checked, so older data (a missing city, say) never blocks an unrelated edit.
+    The GSTIN can't change: it is who the vendor is for GST, and a new GSTIN is a new vendor. Changing bank
+    details is how most vendor fraud works ("we have a new account"), so it needs a note saying how the new
+    account was verified, and so does blocking or unblocking. Every change is logged."""
+    others = [x for x in existing if x["vendor_id"] != current["vendor_id"]]
+    e = {}
+    g = str(raw.get("gstin") or current["gstin"]).strip().upper()
+    if g != current["gstin"]:
+        e["gstin"] = "The GSTIN can't be changed: a different GSTIN is a different vendor. Add it as a new one"
+    new = dict(current)
+    for k in EDITABLE:
+        if k in raw:
+            new[k] = str(raw.get(k) if raw.get(k) is not None else "").strip()
+    new["ifsc"] = new["ifsc"].upper()
+    new["account_number"] = new["account_number"].replace(" ", "")
+    new["status"] = (new["status"] or "APPROVED").upper()
+    try:
+        new["payment_terms_days"] = int(new["payment_terms_days"])
+    except (TypeError, ValueError):
+        pass
+    changed = [k for k in EDITABLE if str(new[k]) != str(current[k] if current[k] is not None else "")]
+
+    # check what changed with the same rules as a new vendor
+    probe = {**{k: new[k] for k in ("legal_name", "city", "address", "payment_terms_days", "contact_phone",
+                                    "bank_name", "account_number", "ifsc", "remit_email")}, "gstin": "__skip__"}
+    try:
+        clean(probe, others, buyer_gstin)
+    except VendorError as ve:
+        e.update({k: m for k, m in ve.errors.items() if k in changed or (k == "ifsc" and set(BANK) & set(changed))})
+    if new["status"] not in ("APPROVED", "BLOCKED"):
+        e["status"] = "Status is approved or blocked"
+    if new["status"] == "BLOCKED" and not new["status_reason"]:
+        e["status_reason"] = "Say why the vendor is blocked"
+    if new["status"] == "APPROVED":
+        new["status_reason"] = ""
+        changed = [k for k in changed if k != "status_reason"] + (["status_reason"] if current["status_reason"] else [])
+    note = str(raw.get("note") or "").strip()
+    if set(BANK) & set(changed) and len(note) < 5:
+        e["note"] = "Say how the new bank account was verified (e.g. called the known number)"
+    elif "status" in changed and len(note) < 5:
+        e["note"] = "Say why the vendor is being " + ("blocked" if new["status"] == "BLOCKED" else "unblocked")
+    if not changed and not e:
+        e["form"] = "Nothing changed"
+    if e:
+        raise VendorError(e)
+    return new, [(k, current[k], new[k]) for k in dict.fromkeys(changed)], note
+
+
+def masked(field, value):
+    """Account numbers are logged in full but shown as the last four digits."""
+    v = "" if value is None else str(value)
+    return f"••••{v[-4:]}" if field == "account_number" and v else v
 
 
 def next_id(existing):

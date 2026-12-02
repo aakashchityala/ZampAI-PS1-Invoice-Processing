@@ -84,3 +84,95 @@ def test_reset_removes_added_vendors(client):
     c.post("/api/vendors", json=GOOD)
     c.post("/api/reset")
     assert len(c.get("/api/vendors").json()) == 24
+
+
+def test_edit_changes_only_what_is_asked_and_logs_it(client):
+    c, api = client
+    v = c.post("/api/vendors", json=GOOD).json()
+    r = c.put(f"/api/vendors/{v['vendor_id']}", json={"payment_terms_days": "60", "city": "Bengaluru Urban"})
+    assert r.status_code == 200, r.text
+    assert (r.json()["payment_terms_days"], r.json()["city"]) == (60, "Bengaluru Urban")
+    log = c.get(f"/api/vendors/{v['vendor_id']}/changes").json()["changes"]
+    assert {(x["field"], x["old_value"], x["new_value"]) for x in log} == {("payment_terms_days", "45", "60"),
+                                                                           ("city", "Bengaluru", "Bengaluru Urban")}
+    assert c.put(f"/api/vendors/{v['vendor_id']}", json={"city": "Bengaluru Urban"}).json()["detail"]["message"] == "Nothing changed"
+
+
+def test_bank_change_needs_a_verification_note_and_is_masked_in_the_log(client):
+    c, _ = client
+    vid = "V107"
+    bank = {"bank_name": "Axis Bank", "account_number": "917020044556677", "ifsc": "UTIB0001234"}
+    r = c.put(f"/api/vendors/{vid}", json=bank)
+    assert r.status_code == 422 and "note" in r.json()["detail"]["fields"]
+    r = c.put(f"/api/vendors/{vid}", json={**bank, "note": "Called +91-80 number on file; confirmed by CFO"})
+    assert r.status_code == 200 and r.json()["account_number"] == "917020044556677"
+    acct = next(x for x in c.get(f"/api/vendors/{vid}/changes").json()["changes"] if x["field"] == "account_number")
+    assert acct["new_value"] == "••••6677" and "Called" in acct["note"]
+
+
+def test_gstin_is_fixed_and_old_data_does_not_block_other_edits(client):
+    c, _ = client
+    assert "gstin" in c.put("/api/vendors/V001", json={"gstin": "29AAHCS7741K1ZU"}).json()["detail"]["fields"]
+    # V001 (from the QC pack) has no city on file; changing its terms still works
+    assert c.put("/api/vendors/V001", json={"payment_terms_days": 45}).status_code == 200
+
+
+def test_block_and_unblock_need_a_reason(client):
+    c, _ = client
+    r = c.put("/api/vendors/V101", json={"status": "BLOCKED", "status_reason": "GST registration cancelled"})
+    assert r.status_code == 422 and "note" in r.json()["detail"]["fields"]
+    r = c.put("/api/vendors/V101", json={"status": "BLOCKED", "status_reason": "GST registration cancelled",
+                                          "note": "Checked on the GST portal"})
+    assert r.json()["status"] == "BLOCKED"
+    r = c.put("/api/vendors/V101", json={"status": "APPROVED", "note": "Registration restored, portal checked"})
+    assert (r.json()["status"], r.json()["status_reason"]) == ("APPROVED", "")
+
+
+def test_delete_only_a_vendor_with_nothing_on_file(client):
+    c, _ = client
+    v = c.post("/api/vendors", json=GOOD).json()
+    r = c.delete("/api/vendors/V107")                       # has POs and invoice history
+    assert r.status_code == 409 and "Block the vendor instead" in r.json()["detail"]
+    assert c.delete(f"/api/vendors/{v['vendor_id']}").json()["ok"]
+    assert all(x["vendor_id"] != v["vendor_id"] for x in c.get("/api/vendors").json())
+
+
+def test_vendor_edits_show_everywhere(client, tmp_path):
+    """Rename a vendor and change its remittance email: the dashboard, PO list, the invoice's result screen and
+    the email it sends all use the master as it is now (the stored record is left as it was decided)."""
+    c, api = client
+    with api.lock:
+        api.load_samples()
+    inv = next(d for d in c.get("/api/documents").json() if d["invoice_number"] == "WGS/1126/071")   # rejected
+    r = c.put("/api/vendors/V204", json={"legal_name": "Western Ghats Spices Pvt Ltd",
+                                          "remit_email": "ap@wgspices.example"})
+    assert r.status_code == 200, r.text
+    docs = [d for d in c.get("/api/documents").json() if d["vendor_id"] == "V204"]
+    assert docs and all(d["vendor_name"] == "Western Ghats Spices Pvt Ltd" for d in docs)
+    assert all(p["vendor_name"] == "Western Ghats Spices Pvt Ltd" for p in c.get("/api/pos").json() if p["vendor_id"] == "V204")
+    run = c.get(f"/api/runs/{inv['run_id']}").json()["documents"][0]
+    assert run["vendor_name"] == "Western Ghats Spices Pvt Ltd" and run["vendor_email_to"] == "ap@wgspices.example"
+    assert "Western Ghats Spice Co" not in run["explanation"] + run["vendor_email"]["body"]
+
+    sent = []
+    from app import mailer
+    import pytest as _p
+    mp = _p.MonkeyPatch()
+    mp.setattr(mailer, "send", lambda to, subj, body: sent.append(to) or "inbox@example.com")
+    assert c.post(f"/api/runs/{inv['run_id']}/documents/1/send-email").status_code == 200
+    mp.undo()
+    assert sent == ["ap@wgspices.example"]                 # the current address, not the one at processing time
+
+
+def test_blocking_a_vendor_stops_approving_its_held_invoices(client):
+    c, api = client
+    with api.lock:
+        api.load_samples()
+    held = next(d for d in c.get("/api/documents").json() if d["invoice_number"] == "WGS/1126/077")
+    c.put("/api/vendors/V204", json={"status": "BLOCKED", "status_reason": "Bank change unverified",
+                                      "note": "Suspicious bank change request"})
+    doc = next(d for d in c.get("/api/documents").json() if d["invoice_id"] == held["invoice_id"])
+    assert doc["vendor_status"] == "BLOCKED"
+    r = c.post(f"/api/documents/{held['invoice_id']}/review", json={"action": "approve", "note": "ok"})
+    assert r.status_code == 409 and "blocked" in r.json()["detail"]
+    assert c.post(f"/api/documents/{held['invoice_id']}/review", json={"action": "reject", "note": "fraud"}).status_code == 200
