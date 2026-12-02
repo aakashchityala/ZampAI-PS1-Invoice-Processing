@@ -124,6 +124,42 @@ class Store:
                      _num(h["subtotal"]), _num(h["tax_amount"]), _num(h["total"]), h["status"],
                      h.get("hold_reason", ""), "history", h.get("processed_on") or None))
                 c.execute("INSERT INTO allocations VALUES (?,?,?)", (cur.lastrowid, h["po_number"], _num(h["total"])))
+            self._seed_samples(c)
+
+    def _seed_samples(self, c):
+        """Sample processed invoices (02_test_data/sample, made by 04_scripts/sample_data.py) so the dashboard
+        is never empty. Own vendors and POs, so they never touch a test invoice's result. Dates are relative."""
+        folder = self.data_dir / "sample"
+        if not (folder / "invoices.csv").exists():
+            return
+        from datetime import timedelta
+
+        from .rules.config import processing_date
+        ago = lambda days: (processing_date() - timedelta(days=int(days))).isoformat()  # noqa: E731
+        for v in _rows("vendors.csv", folder):
+            c.execute("INSERT INTO vendors VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+                v["vendor_id"], v["legal_name"], v["gstin"], v["pan"], v["state"], v["state_code"], v["city"],
+                v["address"], v["status"], v["status_reason"], int(v["payment_terms_days"]), v["contact_phone"],
+                v["bank_name"], v["account_number"], v["ifsc"], v["remit_email"]))
+        for p in _rows("purchase_orders.csv", folder):
+            c.execute("INSERT INTO purchase_orders VALUES (?,?,?,?,?,?,?,?,?,?,?)", (
+                p["po_number"], p["vendor_id"], ago(p["po_days_ago"]), p["department"], p["description"],
+                p["currency"], _num(p["tax_rate_pct"]), _num(p["subtotal"]), _num(p["tax_amount"]), _num(p["total"]),
+                p["status"]))
+        for l in _rows("po_lines.csv", folder):
+            c.execute("INSERT INTO po_lines VALUES (?,?,?,?,?,?,?,?,?)", (
+                l["po_number"], int(l["line_no"]), l["item_code"], l["description"], l["hsn_sac"], _num(l["qty"]),
+                l["uom"], _num(l["unit_price"]), _num(l["line_amount"])))
+        # Oldest first, so the newest sample lists first and anything processed later sits above them all.
+        for s in sorted(_rows("invoices.csv", folder), key=lambda r: -int(r["processed_days_ago"])):
+            cur = c.execute(
+                "INSERT INTO invoices (vendor_id, document_type, invoice_number, invoice_date, po_numbers, subtotal, "
+                "tax_amount, total, status, status_reason, source, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (s["vendor_id"], "invoice", s["invoice_number"], ago(s["invoice_days_ago"]), s["po_number"],
+                 _num(s["subtotal"]), _num(s["tax_amount"]), _num(s["total"]), s["status"], s["reason_codes"],
+                 "sample", ago(s["processed_days_ago"]) + " 10:00:00"))
+            if s["status"] == "APPROVED":          # uses up PO budget, like a real approval
+                c.execute("INSERT INTO allocations VALUES (?,?,?)", (cur.lastrowid, s["po_number"], _num(s["total"])))
 
     def reset(self):
         self.seed()
@@ -198,7 +234,8 @@ class Store:
         """Every invoice and credit note on file (seeded history and processed), newest first, for the dashboard."""
         rows = self.conn.execute(
             "SELECT i.*, v.legal_name AS vendor_name, v.payment_terms_days, r.file_name, "
-            "COALESCE(json_extract(r.summary, '$.security_hold'), 0) AS security_hold, e.sent_at AS email_sent_at, "
+            "COALESCE(json_extract(r.summary, '$.security_hold'), i.source = 'sample' AND "
+            "(i.status_reason LIKE '%HIDDEN_TEXT%' OR i.status_reason LIKE '%PROMPT_INJECTION%')) AS security_hold, e.sent_at AS email_sent_at, "
             "(SELECT action FROM reviews WHERE invoice_id=i.invoice_id ORDER BY rowid DESC LIMIT 1) AS review_action, "
             "(SELECT note FROM reviews WHERE invoice_id=i.invoice_id ORDER BY rowid DESC LIMIT 1) AS review_note "
             "FROM invoices i LEFT JOIN vendors v ON v.vendor_id=i.vendor_id LEFT JOIN runs r ON r.run_id=i.run_id "

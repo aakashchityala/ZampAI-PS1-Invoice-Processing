@@ -59,6 +59,9 @@ const OnHold = ({ h }) => h && <MoneyCard title="On hold" icon={PauseCircle} sub
   total={h.total} as_of={h.as_of} a={{ label: `Held up to ${h.new_days} days`, amount: h.new }}
   b={{ label: `Waiting longer`, amount: h.old }} aging={h.aging} agingSuffix="waiting" />;
 
+// Sample invoices are loaded with the demo data (they come back after Reset); they have no run to open.
+const SampleTag = () => <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-500">Sample</span>;
+
 function Breakdown({ by }) {
   const order = ["APPROVED", "CREDIT_APPLIED", "NEEDS_REVIEW", "REJECTED"];
   const total = order.reduce((a, k) => a + (by[k] || 0), 0);
@@ -92,10 +95,10 @@ export default function Dashboard({ onOpenRun, refreshKey }) {
   useEffect(() => {
     Promise.all([api.stats(), api.documents()]).then(([s, d]) => { setStats(s); setDocs(d); });
   }, [refreshKey]);
-  const shown = useMemo(() => docs.filter((d) => (history || d.source === "pipeline"))
+  const shown = useMemo(() => docs.filter((d) => (history || d.source !== "history"))
     .filter((d) => filter === "ALL" || (filter === "HIDDEN_TEXT" ? d.security_hold : d.status === filter))
     .filter((d) => !q || `${d.vendor_name} ${d.invoice_number} ${d.po_numbers}`.toLowerCase().includes(q.toLowerCase())), [docs, filter, q, history]);
-  const queue = docs.filter((d) => d.status === "NEEDS_REVIEW" && d.source === "pipeline");
+  const queue = docs.filter((d) => d.status === "NEEDS_REVIEW" && d.source !== "history");
   const listRef = useRef();
   // A tile click shows those invoices in "All documents" (click again to show everything).
   const showOnly = (f) => { setFilter((cur) => (cur === f ? "ALL" : f)); setHistory(false); setQ("");
@@ -121,10 +124,10 @@ export default function Dashboard({ onOpenRun, refreshKey }) {
         <Card title="Waiting for review" icon={Clock} aside={<span className="text-sm text-muted">{queue.length} invoice{queue.length === 1 ? "" : "s"}</span>}>
           <Table empty="Nothing waiting. Everything processed so far was decided automatically." cols={[
             { key: "vendor_name", label: "Vendor", render: (r) => <span className="font-semibold">{r.vendor_name}</span> },
-            { key: "invoice_number", label: "Invoice", nowrap: true },
+            { key: "invoice_number", label: "Invoice", nowrap: true, render: (r) => <>{r.invoice_number}{r.source === "sample" && <SampleTag />}</> },
             { key: "total", label: "Amount", right: true, render: (r) => inr(r.total) },
             { key: "why", label: "Reason", render: (r) => <span className="text-[13px] text-amber-700">{reasons(r)}</span> },
-          ]} rows={queue.map((d) => ({ ...d, key: d.invoice_id, onClick: () => onOpenRun(d.run_id) }))} />
+          ]} rows={queue.map((d) => ({ ...d, key: d.invoice_id, onClick: d.run_id ? () => onOpenRun(d.run_id) : undefined }))} />
         </Card>
         {stats && <Breakdown by={stats.by_status} />}
       </div>
@@ -147,12 +150,12 @@ export default function Dashboard({ onOpenRun, refreshKey }) {
         <Table empty={filter === "ALL" && !q ? "Nothing processed yet. Open Invoices and run one." : "No invoices match. Click the tile again or choose All statuses."} cols={[
           { key: "invoice_date", label: "Date", nowrap: true, render: (r) => <span className="text-muted">{date(r.invoice_date)}</span> },
           { key: "vendor_name", label: "Vendor", render: (r) => <span className="font-semibold">{r.vendor_name}</span> },
-          { key: "invoice_number", label: "Invoice", nowrap: true, render: (r) => <>{r.invoice_number}{r.document_type === "credit_note" && <span className="ml-1 text-xs text-muted">credit</span>}</> },
+          { key: "invoice_number", label: "Invoice", nowrap: true, render: (r) => <>{r.invoice_number}{r.document_type === "credit_note" && <span className="ml-1 text-xs text-muted">credit</span>}{r.source === "sample" && <SampleTag />}</> },
           { key: "po_numbers", label: "PO", nowrap: true, render: (r) => <span className="text-muted">{r.po_numbers?.replaceAll(";", ", ")}</span> },
           { key: "total", label: "Amount", right: true, render: (r) => <span className="font-semibold">{inr(r.total)}</span> },
           { key: "status", label: "Status", render: (r) => <div className="flex flex-wrap items-center gap-1.5"><Pill status={r.status} />{!!r.security_hold && <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-600"><ShieldAlert size={12} /> Hidden text</span>}</div> },
           { key: "why", label: "Notes", render: (r) => <span className="text-[13px] text-muted">{r.review_action ? `Reviewed: ${r.review_note}` : reasons(r)}</span> },
-        ]} rows={shown.map((d) => ({ ...d, key: d.invoice_id, onClick: d.run_id ? () => onOpenRun(d.run_id) : undefined, cls: d.source !== "pipeline" ? "opacity-70" : "" }))} />
+        ]} rows={shown.map((d) => ({ ...d, key: d.invoice_id, onClick: d.run_id ? () => onOpenRun(d.run_id) : undefined, cls: d.source === "history" ? "opacity-70" : "" }))} />
       </Card>
       </div>
     </div>

@@ -53,7 +53,7 @@ export default function App() {
     return () => clearInterval(t);
   }, [settled]);                                    // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    api.documents().then((d) => setWaiting(d.filter((x) => x.status === "NEEDS_REVIEW" && x.source === "pipeline").length)).catch(() => {});
+    api.documents().then((d) => setWaiting(d.filter((x) => x.status === "NEEDS_REVIEW" && x.source !== "history").length)).catch(() => {});
   }, [refreshKey]);
 
   // While you're on another tab, notice when the processing run finishes (its result becomes readable),

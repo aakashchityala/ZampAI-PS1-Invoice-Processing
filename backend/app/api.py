@@ -283,9 +283,8 @@ def on_hold(all_docs):
 @app.get("/api/stats")
 def stats():
     with lock:
-        every = store.documents()
+        docs = [d for d in store.documents() if d["source"] in ("pipeline", "sample")]   # history is context only
         runs = store.runs()
-    docs = [d for d in every if d["source"] == "pipeline"]
     by = {}
     for d in docs:
         by[d["status"]] = by.get(d["status"], 0) + 1
@@ -297,8 +296,8 @@ def stats():
             "straight_through_pct": round(auto / len(docs) * 100, 1) if docs else None,
             "approved_value": round(approved_value, 2), "held_value": round(held_value, 2),
             "median_seconds": sorted(secs)[len(secs) // 2] if secs else None,
-            "security_holds": sum(1 for r in runs if json.loads(r["summary"] or "{}").get("security_hold")),
-            "payables": payables(every), "on_hold": on_hold(every)}
+            "security_holds": sum(1 for d in docs if d["security_hold"]),
+            "payables": payables(docs), "on_hold": on_hold(docs)}     # same invoices as the counts above
 
 
 @app.get("/api/pos")

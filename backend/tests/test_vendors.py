@@ -37,7 +37,7 @@ def client(tmp_path, monkeypatch):
 def test_lists_the_master(client):
     c, _ = client
     rows = c.get("/api/vendors").json()
-    assert len(rows) == 20 and rows[0]["vendor_id"] == "V001"
+    assert len(rows) == 24 and rows[0]["vendor_id"] == "V001"           # 20 + 4 sample vendors
     assert any(r["open_pos"] > 0 for r in rows)
 
 
@@ -47,10 +47,10 @@ def test_adds_a_vendor_and_reads_pan_and_state_from_the_gstin(client):
     r = c.post("/api/vendors", json=GOOD)
     assert r.status_code == 201, r.text
     v = r.json()
-    assert v["vendor_id"] == "V111"
+    assert v["vendor_id"] == "V205"                             # after the sample vendors V201-V204
     assert (v["pan"], v["state_code"], v["state"]) == ("AAFCN5521Q", "29", "Karnataka")
     assert v["ifsc"] == "HDFC0001234" and v["payment_terms_days"] == 45 and v["status"] == "APPROVED"
-    assert api.store.vendor("V111")["gstin"] == GOOD["gstin"]      # the rules engine sees it straight away
+    assert api.store.vendor("V205")["gstin"] == GOOD["gstin"]      # the rules engine sees it straight away
 
 
 def test_rejects_bad_fields_all_at_once(client):
@@ -60,7 +60,7 @@ def test_rejects_bad_fields_all_at_once(client):
     r = c.post("/api/vendors", json=bad)
     assert r.status_code == 422
     assert set(r.json()["detail"]["fields"]) == {"gstin", "ifsc", "account_number", "remit_email"}
-    assert len(c.get("/api/vendors").json()) == 20                  # nothing saved
+    assert len(c.get("/api/vendors").json()) == 24                  # nothing saved
 
 
 def test_rejects_duplicates_and_kestrels_own_gstin(client):
@@ -83,4 +83,4 @@ def test_reset_removes_added_vendors(client):
     c, _ = client
     c.post("/api/vendors", json=GOOD)
     c.post("/api/reset")
-    assert len(c.get("/api/vendors").json()) == 20
+    assert len(c.get("/api/vendors").json()) == 24

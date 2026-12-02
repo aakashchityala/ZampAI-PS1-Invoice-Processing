@@ -1,0 +1,5 @@
+po_number,vendor_id,po_days_ago,department,description,currency,tax_rate_pct,subtotal,tax_amount,total,status
+PO-2026-0201,V201,60,Admin,"Coffee beans for office pantries, Q4",INR,18,250000.00,45000.00,295000.00,OPEN
+PO-2026-0202,V202,70,Facilities,Steel racking for Bommasandra warehouse,INR,18,340000.00,61200.00,401200.00,OPEN
+PO-2026-0203,V203,30,Facilities,RO water purifiers and annual service,INR,18,160000.00,28800.00,188800.00,OPEN
+PO-2026-0204,V204,40,Production,Whole spices for the masala line,INR,5,120000.00,6000.00,126000.00,OPEN

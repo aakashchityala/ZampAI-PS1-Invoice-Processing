@@ -1,0 +1,5 @@
+po_number,line_no,item_code,description,hsn_sac,qty,uom,unit_price,line_amount
+PO-2026-0201,1,MC-ARB-1KG,"Arabica roasted beans, 1 kg pack",0901,500,PACK,500.00,250000.00
+PO-2026-0202,1,NS-RACK-HD,Heavy-duty pallet racking bay,7308,40,BAY,8500.00,340000.00
+PO-2026-0203,1,KW-RO-500,"Commercial RO purifier, 500 L/h, installed",8421,8,NOS,20000.00,160000.00
+PO-2026-0204,1,WG-SPICE-MIX,"Whole spice blend, bulk",0910,1500,KG,80.00,120000.00

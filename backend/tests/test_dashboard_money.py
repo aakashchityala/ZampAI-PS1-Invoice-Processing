@@ -35,3 +35,21 @@ def test_on_hold_split_by_waiting_time(monkeypatch):
     ])
     assert (h["total"], h["new"], h["old"], h["count"]) == (600, 100, 500, 3)
     assert [a["amount"] for a in h["aging"]] == [100, 200, 300, 0]
+
+
+def test_sample_invoices_fill_the_dashboard_and_survive_reset(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app import api, db
+    monkeypatch.setenv("PROCESSING_DATE", "2026-12-02")
+    monkeypatch.setattr(api, "store", db.Store(tmp_path / "ap.db"))
+    c = TestClient(api.app)
+    for _ in range(2):                                   # fresh, then again after Reset demo
+        s = c.get("/api/stats").json()
+        assert s["documents"] == 8 and s["security_holds"] == 1
+        assert s["by_status"] == {"APPROVED": 4, "NEEDS_REVIEW": 3, "REJECTED": 1}
+        # 4 approved samples; the 2 approved history invoices are not counted
+        assert s["payables"]["count"] == 4 and s["payables"]["overdue"] > 0 and s["payables"]["current"] > 0
+        assert s["on_hold"]["count"] == 3 and s["on_hold"]["old"] > 0
+        c.post("/api/reset")
+

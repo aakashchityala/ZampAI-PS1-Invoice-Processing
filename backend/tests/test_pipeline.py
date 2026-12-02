@@ -206,3 +206,11 @@ def test_tax_type_follows_the_buyer_printed_on_the_invoice(env):
         update={"vendor_gstin": "24AAPCS8669H1ZM", "buyer_gstin": "24AAKFD8817A1ZO"})
     codes = [f.code for f in validate(d, store.buyer()).findings]
     assert "WRONG_BUYER" in codes and "WRONG_TAX_TYPE" not in codes
+
+
+def test_step_text_never_names_the_model():
+    from app.pipeline import plain
+    assert plain("claude-sonnet-5-5: calling (text path)") == "Reading the invoice with AI"
+    assert plain("claude-sonnet-5-5: ok") == "AI reply received"
+    assert plain("   3.5s  claude-sonnet-5-5: ok") == "   3.5s  AI reply received"
+    assert "claude" not in plain("claude-haiku-5-5: billing: credit balance too low").lower()

@@ -1,0 +1,5 @@
+vendor_id,legal_name,gstin,pan,state,state_code,city,address,status,status_reason,payment_terms_days,contact_phone,bank_name,account_number,ifsc,remit_email
+V201,Malnad Coffee Roasters Pvt Ltd,29AAHCM6612K1Z4,AAHCM6612K,Karnataka,29,Chikkamagaluru,"Survey No. 88, Kadur Road, Chikkamagaluru, Karnataka 577101",APPROVED,,30,+91-8262-235511,Canara Bank,110024418873,CNRB0000612,accounts@malnadcoffee.example
+V202,Nilgiri Steel Fabricators,33AAFFN2204R1Z8,AAFFN2204R,Tamil Nadu,33,Coimbatore,"SF No. 214, SIDCO Industrial Estate, Kurichi, Coimbatore 641021",APPROVED,,30,+91-422-2671904,Indian Overseas Bank,060902000047731,IOBA0000609,billing@nilgiristeel.example
+V203,Kaveri Water Systems LLP,29AAKFK7781B1Z0,AAKFK7781B,Karnataka,29,Mysuru,"No. 17, Hebbal Industrial Area, Mysuru, Karnataka 570016",APPROVED,,45,+91-821-2510376,Karnataka Bank,4022500100118801,KARB0000402,finance@kaveriwater.example
+V204,Western Ghats Spice Co,32AAGFW3390D1ZC,AAGFW3390D,Kerala,32,Kochi,"XL/1182, Mattancherry Bazaar Road, Kochi, Kerala 682002",APPROVED,,30,+91-484-2224518,Federal Bank,14450200009917,FDRL0001445,accounts@westernghatsspice.example

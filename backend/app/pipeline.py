@@ -9,6 +9,7 @@
 Every stage reports to on_event as it finishes, which is what the live run view streams.
 """
 import json
+import re
 import time
 import uuid
 from datetime import datetime, timezone
@@ -24,6 +25,21 @@ from .rules.decision import APPROVED, CREDIT_APPLIED, NEEDS_REVIEW, REJECTED, de
 from .rules.matching import apply_credit_note, match_po, reconcile
 from .rules.model import StageResult
 from .rules.security import scan_pdf
+
+# Progress and error text from extraction names the model ("claude-sonnet-5-5: calling (text path)").
+# The screens only ever say "AI", so model ids are replaced before anything is shown or saved.
+_MODEL_ID = re.compile(r"\b(?:claude|gemini|gpt)[\w.\-]*", re.I)
+_PLAIN = [(re.compile(r"^AI: calling \((\w+) path\)$"), "Reading the invoice with AI"),
+          (re.compile(r"^AI: ok$"), "AI reply received"), (re.compile(r"^cache hit$"), "Read earlier; using the saved result")]
+
+
+def plain(text):
+    text = _MODEL_ID.sub("AI", text or "")
+    timer, rest = re.match(r"(\s*\d+(?:\.\d+)?s\s+)?(.*)$", text, re.S).groups()   # "  3.5s  AI: ok"
+    for pat, rep in _PLAIN:
+        if pat.match(rest):
+            return (timer or "") + rep
+    return text
 
 STATUS_FOR_DECISION = {APPROVED: "APPROVED", NEEDS_REVIEW: "NEEDS_REVIEW", REJECTED: "REJECTED",
                        CREDIT_APPLIED: "CREDIT_APPLIED"}
@@ -81,18 +97,18 @@ def process_file(path, store=None, provider=None, settings=None, use_cache=True,
     emit({"type": "stage_started", "doc_index": 0, "stage": "extraction"})
     t = time.monotonic()
     outcome = extract(path, provider=provider, settings=settings, use_cache=use_cache,
-                      source_name=source_name, on_event=lambda m: emit({"type": "log", "message": m}))
+                      source_name=source_name, on_event=lambda m: emit({"type": "log", "message": plain(m)}))
     ex = StageResult("extraction", ms=int((time.monotonic() - t) * 1000))
     run.update(provider=outcome.provider, model=outcome.model)
     if not outcome.ok:
-        ex.add("EXTRACTION_FAILED", f"Could not read the document: {outcome.error}")
+        ex.add("EXTRACTION_FAILED", f"Could not read the document: {plain(outcome.error)}")
         ex.summary = "Extraction failed; sent to a person"
         file_stage(ex)
         _finish_failed(run, store, ex, emit, t0)
         return run
     docs = outcome.result.documents
     ex.data = {"documents": [d.model_dump() for d in docs], "cached": outcome.cached, "usage": outcome.usage,
-               "events": list(outcome.events)}
+               "events": [plain(e) for e in outcome.events]}
     ex.summary = (f"{len(docs)} document(s) read via {pdf.mode} path" + (" (from cache)" if outcome.cached else
                   f" by AI in {outcome.seconds:.1f}s"))
     file_stage(ex)
@@ -150,7 +166,7 @@ def _process_document(i, doc, security, page_text, buyer, store, run, emit, prov
     exp = StageResult("explanation", ms=int((time.monotonic() - t) * 1000),
                       data={"source": nar["source"], "model": nar["model"], "note": nar["note"],
                             "vendor_email": nar["vendor_email"], "template_explanation": explanation})
-    exp.summary = ((f"Written by {nar['model']} and checked against the decision facts"
+    exp.summary = (("Written by AI and checked against the decision facts"
                     + (" (from cache)" if nar["note"] == "from cache" else "")) if nar["source"] == "ai"
                    else f"Template explanation ({nar['note']})")
     stage(exp)
